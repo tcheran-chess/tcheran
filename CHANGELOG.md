@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+* Thread voting (10.78 +- 5.51 (8 threads))
 * Network 26, threat inputs (6.60 +- 4.15)
 * Manual SIMD for threat refreshes and updates (13.59 +- 6.20 STC)
 * Add ply-4 in continuation correction history (6.61 +- 4.24)

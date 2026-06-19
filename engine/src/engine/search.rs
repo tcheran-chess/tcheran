@@ -8,6 +8,8 @@ pub fn init() {
     tables::init();
 }
 
+use std::collections::HashMap;
+
 pub use types::*;
 
 use crate::{
@@ -115,10 +117,29 @@ pub fn search(
 fn best_result(results: &SearchResults) -> SearchResult {
     let results = results.get();
 
-    // For now, we assume that the main thread produced the best result
-    let result = &results[0];
+    if results.len() == 1 {
+        return results[0].clone();
+    }
 
-    result.clone()
+    let worst_score = results
+        .iter()
+        .map(|r| r.score)
+        .min()
+        .expect("Should have a worst score");
+
+    let thread_value =
+        |r: &SearchResult| -> i64 { i64::from(r.score.0 - worst_score.0 + thread_vote_offset()) * i64::from(r.depth) };
+
+    let mut votes: HashMap<Move, i64> = HashMap::new();
+    for thread_result in &results {
+        *votes.entry(thread_result.mv).or_insert(0) += thread_value(thread_result);
+    }
+
+    results
+        .iter()
+        .max_by_key(|r| votes[&r.mv])
+        .expect("Should have a best result")
+        .clone()
 }
 
 // Simple single-threaded search used by utilities like bench, tests and datagen

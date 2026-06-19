@@ -113,6 +113,8 @@ parameters!(
     one_ply_contcorrhist_weight: i32 = 150 [48..256];
     two_ply_contcorrhist_weight: i32 = 150 [48..256];
 
+    thread_vote_offset: i32 = 25 [2..32];
+
     // Time Management
     default_moves_to_go: u32 = 20 [8..32];
 

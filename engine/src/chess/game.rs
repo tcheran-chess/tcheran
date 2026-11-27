@@ -11,16 +11,16 @@ use crate::chess::{
 
 pub trait MoveObserver {
     fn init(&mut self, moved_piece: Piece, mv: Move);
-    fn set(&mut self, sq: Square, piece: Piece);
-    fn remove(&mut self, sq: Square, piece: Piece);
+    fn set(&mut self, board: &Board, sq: Square, piece: Piece);
+    fn remove(&mut self, board: &Board, sq: Square, piece: Piece);
 }
 
 struct NullObserver;
 
 impl MoveObserver for NullObserver {
     fn init(&mut self, _moved_piece: Piece, _move: Move) {}
-    fn set(&mut self, _sq: Square, _piece: Piece) {}
-    fn remove(&mut self, _sq: Square, _piece: Piece) {}
+    fn set(&mut self, _board: &Board, _sq: Square, _piece: Piece) {}
+    fn remove(&mut self, _board: &Board, _sq: Square, _piece: Piece) {}
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -373,16 +373,16 @@ impl Game {
     }
 
     fn set_at(&mut self, sq: Square, piece: Piece, observer: &mut impl MoveObserver) {
+        observer.set(&self.board, sq, piece);
         self.board.set_at(sq, piece);
         self.toggle_piece_in_hashes(sq, piece);
-        observer.set(sq, piece);
     }
 
     fn remove_at(&mut self, sq: Square, observer: &mut impl MoveObserver) -> Piece {
         let removed_piece = self.board.piece_guaranteed_at(sq);
+        observer.remove(&self.board, sq, removed_piece);
         self.board.remove_at(sq);
         self.toggle_piece_in_hashes(sq, removed_piece);
-        observer.remove(sq, removed_piece);
 
         removed_piece
     }

@@ -57,6 +57,20 @@ pub struct Piece {
 
 impl Piece {
     pub const N: usize = 12;
+    pub const ALL: [Self; Self::N] = [
+        Self::WHITE_PAWN,
+        Self::WHITE_KNIGHT,
+        Self::WHITE_BISHOP,
+        Self::WHITE_ROOK,
+        Self::WHITE_QUEEN,
+        Self::WHITE_KING,
+        Self::BLACK_PAWN,
+        Self::BLACK_KNIGHT,
+        Self::BLACK_BISHOP,
+        Self::BLACK_ROOK,
+        Self::BLACK_QUEEN,
+        Self::BLACK_KING,
+    ];
 
     pub const WHITE_PAWN: Self = Self::white(Pawn);
     pub const WHITE_KNIGHT: Self = Self::white(Knight);

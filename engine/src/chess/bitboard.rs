@@ -85,6 +85,11 @@ impl Bitboard {
     }
 
     #[inline(always)]
+    pub const fn below(sq: Square) -> Self {
+        Self((1u64 << sq.idx()) - 1)
+    }
+
+    #[inline(always)]
     pub const fn and(self, rhs: Self) -> Self {
         Self(self.0 & rhs.0)
     }
@@ -350,9 +355,8 @@ pub mod bitboards {
     use super::*;
     use crate::chess::player::Player;
 
-    static BACK_RANKS: [Bitboard; Player::N] = [RANK_1, RANK_8];
     pub const fn back_rank(player: Player) -> Bitboard {
-        BACK_RANKS[player.idx()]
+        [RANK_1, RANK_8][player.idx()]
     }
 
     static PAWN_BACK_RANKS: [Bitboard; Player::N] = [RANK_2, RANK_7];
@@ -454,6 +458,8 @@ pub mod bitboards {
     pub const RANK_6: Bitboard = Bitboard::from_raw(A6_BB.0 | B6_BB.0 | C6_BB.0 | D6_BB.0 | E6_BB.0 | F6_BB.0 | G6_BB.0 | H6_BB.0);
     pub const RANK_7: Bitboard = Bitboard::from_raw(A7_BB.0 | B7_BB.0 | C7_BB.0 | D7_BB.0 | E7_BB.0 | F7_BB.0 | G7_BB.0 | H7_BB.0);
     pub const RANK_8: Bitboard = Bitboard::from_raw(A8_BB.0 | B8_BB.0 | C8_BB.0 | D8_BB.0 | E8_BB.0 | F8_BB.0 | G8_BB.0 | H8_BB.0);
+
+    pub const BACK_RANKS: Bitboard = Bitboard::from_raw(RANK_1.0 | RANK_8.0);
 
     pub const CORNERS: Bitboard = Bitboard::from_raw(A1_BB.0 | A8_BB.0 | H1_BB.0 | H8_BB.0);
     pub const EDGES: Bitboard = Bitboard::from_raw(RANK_1.0 | RANK_8.0 | A_FILE.0 | H_FILE.0);

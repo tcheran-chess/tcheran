@@ -6,7 +6,7 @@ use crate::{
             nnue::{
                 cache::AccumulatorCache,
                 features,
-                features::psqt::accumulator::PsqtStackEntry,
+                features::{psqt::accumulator::PsqtStackEntry, threats::accumulator::ThreatsStackEntry},
                 inference,
                 network::{BUCKET_LAYOUT, L1, Network, OUTPUT_BUCKETS},
             },
@@ -49,6 +49,7 @@ pub struct NNUE {
 #[derive(Clone)]
 pub struct NetworkStackEntry {
     pub psqt: PsqtStackEntry,
+    pub threats: ThreatsStackEntry,
 }
 
 impl NNUE {
@@ -57,6 +58,7 @@ impl NNUE {
             stack: vec![
                 NetworkStackEntry {
                     psqt: PsqtStackEntry::default(),
+                    threats: ThreatsStackEntry::default(),
                 };
                 MAX_PLIES_ARRAY_SIZE
             ],
@@ -93,9 +95,8 @@ impl NNUE {
         // We should now have a full stack of materialised accumulators, all the way up to our current one
         // so we can evaluate that.
         let current_entry = self.current_entry();
-        let (us, them) =
-            (&current_entry.psqt.accumulators[game.player], &current_entry.psqt.accumulators[!game.player]);
-        let output = inference::forward(us, them, output_bucket(game));
+        let output =
+            inference::forward(current_entry.psqt.refs(game), current_entry.threats.refs(game), output_bucket(game));
         Eval(output)
     }
 }
@@ -103,23 +104,28 @@ impl NNUE {
 impl NetworkStackEntry {
     pub(self) fn clear(&mut self) {
         self.psqt.clear();
+        self.threats.clear();
     }
 
     pub(self) fn refresh(&mut self, board: &Board, pov: Player, cache: &mut AccumulatorCache) {
         self.psqt.refresh(board, pov, cache);
+        self.threats.refresh(board, pov);
     }
 }
 
 impl MoveObserver for NetworkStackEntry {
     fn init(&mut self, moved_piece: Piece, mv: Move) {
         self.psqt.init(moved_piece, mv);
+        self.threats.init(moved_piece, mv);
     }
 
-    fn set(&mut self, sq: Square, piece: Piece) {
-        self.psqt.set(sq, piece);
+    fn set(&mut self, board: &Board, sq: Square, piece: Piece) {
+        self.psqt.set(board, sq, piece);
+        self.threats.set(board, sq, piece);
     }
 
-    fn remove(&mut self, sq: Square, piece: Piece) {
-        self.psqt.remove(sq, piece);
+    fn remove(&mut self, board: &Board, sq: Square, piece: Piece) {
+        self.psqt.remove(board, sq, piece);
+        self.threats.remove(board, sq, piece);
     }
 }

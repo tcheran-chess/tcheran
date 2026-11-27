@@ -2,7 +2,7 @@ use crate::{
     chess::{
         MoveObserver,
         moves::Move,
-        prelude::{Board, H8, Piece, PieceKind, Player, Square},
+        prelude::{Board, Game, H8, Piece, PieceKind, Player, Square},
     },
     engine::eval::nnue::{
         Accumulator,
@@ -66,16 +66,20 @@ impl MoveObserver for PsqtStackEntry {
         self.changes.mv = mv;
     }
 
-    fn set(&mut self, sq: Square, piece: Piece) {
+    fn set(&mut self, _: &Board, sq: Square, piece: Piece) {
         self.changes.adds.push((piece, sq));
     }
 
-    fn remove(&mut self, sq: Square, piece: Piece) {
+    fn remove(&mut self, _: &Board, sq: Square, piece: Piece) {
         self.changes.subs.push((piece, sq));
     }
 }
 
 impl PsqtStackEntry {
+    pub fn refs(&self, game: &Game) -> (&Accumulator, &Accumulator) {
+        (&self.accumulators[game.player], &self.accumulators[!game.player])
+    }
+
     pub fn clear(&mut self) {
         self.changes.clear();
         self.correct = [false; Player::N];

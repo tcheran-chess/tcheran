@@ -1,5 +1,16 @@
 use crate::chess::{direction::Direction, moves::tables, prelude::*};
 
+pub fn attacks(piece: Piece, s: Square, pieces: Bitboard) -> Bitboard {
+    match piece.kind {
+        Pawn => pawn_attacks(s, piece.player),
+        Knight => knight_attacks(s),
+        Bishop => bishop_attacks(s, pieces),
+        Rook => rook_attacks(s, pieces),
+        Queen => bishop_attacks(s, pieces) | rook_attacks(s, pieces),
+        King => king_attacks(s),
+    }
+}
+
 #[inline]
 pub fn pawn_attacks(s: Square, player: Player) -> Bitboard {
     tables::lookup_pawn_attacks(s, player)

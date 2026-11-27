@@ -8,3 +8,7 @@ mod simd;
 
 pub(super) use nnue::Accumulator;
 pub use nnue::NNUE;
+
+pub fn init() {
+    features::init();
+}

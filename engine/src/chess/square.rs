@@ -146,6 +146,17 @@ pub struct Square(u8);
 
 impl Square {
     pub const N: usize = 64;
+    pub const ALL: [Self; Self::N] = const {
+        let mut all = [Self(0); Self::N];
+
+        let mut i = 0;
+        while i < Self::N {
+            all[i] = Self::from_index(i);
+            i += 1;
+        }
+
+        all
+    };
 
     pub const fn from_file_and_rank(file: File, rank: Rank) -> Self {
         Self::from_idxs(file.idx(), rank.idx())

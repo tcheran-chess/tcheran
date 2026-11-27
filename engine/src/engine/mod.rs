@@ -15,4 +15,5 @@ pub mod tuning;
 pub fn init() {
     cuckoo::init();
     search::init();
+    eval::init();
 }

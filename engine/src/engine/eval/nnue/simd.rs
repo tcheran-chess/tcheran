@@ -98,6 +98,16 @@ pub unsafe fn load_i8s(ptr: *const i8) -> I8s {
 }
 
 #[inline(always)]
+#[allow(clippy::cast_ptr_alignment, reason = "")]
+pub unsafe fn load_i8s_as_i16s(ptr: *const i8) -> I16s {
+    simd!(
+        avx2 { _mm256_cvtepi8_epi16(_mm_loadu_si128(ptr.cast::<__m128i>())) }
+        avx512 {_mm512_cvtepi8_epi16(_mm256_loadu_si256(ptr.cast::<__m256i>())) }
+        neon { vmovl_s8(vld1_s8(ptr)) }
+    )
+}
+
+#[inline(always)]
 pub unsafe fn zero_i16s() -> I16s {
     simd!(
         avx2 { _mm256_setzero_si256() }
@@ -139,6 +149,15 @@ pub unsafe fn add_i16s(a: I16s, b: I16s) -> I16s {
         avx2 { _mm256_add_epi16(a, b) }
         avx512 { _mm512_add_epi16(a, b) }
         neon { vaddq_s16(a, b) }
+    )
+}
+
+#[inline(always)]
+pub unsafe fn sub_i16s(a: I16s, b: I16s) -> I16s {
+    simd!(
+        avx2 { _mm256_sub_epi16(a, b) }
+        avx512 { _mm512_sub_epi16(a, b) }
+        neon { vsubq_s16(a, b) }
     )
 }
 

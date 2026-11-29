@@ -5,7 +5,9 @@ use crate::{
         prelude::*,
         rays::ray_skewering,
     },
-    engine::eval::nnue::{Accumulator, features::threats::index::threat_feature_index, network::L1, nnue::NETWORK},
+    engine::eval::nnue::{
+        Accumulator, features::threats::index::threat_feature_index, network::L1, nnue::NETWORK, simd,
+    },
     util::arrayvec::ArrayVec,
 };
 
@@ -69,6 +71,11 @@ impl MoveObserver for ThreatsStackEntry {
     }
 }
 
+const REGISTERS: usize = cfg_select! {
+    target_feature = "avx512f" => L1 / simd::I16_LANES,
+    _ => 8,
+};
+
 impl ThreatsStackEntry {
     pub fn refs(&self, game: &Game) -> (&Accumulator, &Accumulator) {
         (&self.accumulators[game.player], &self.accumulators[!game.player])
@@ -100,10 +107,30 @@ impl ThreatsStackEntry {
             }
         }
 
-        for feature in features {
-            let weights = &NETWORK.l0_threat_weights[feature];
-            for (value, &weight) in self.accumulators[pov].0.iter_mut().zip(weights) {
-                *value += i16::from(weight);
+        unsafe {
+            use simd::*;
+
+            for l1 in (0..L1).step_by(REGISTERS * I16_LANES) {
+                let mut registers = [zero_i16s(); REGISTERS];
+
+                let output = self.accumulators[pov].0.as_mut_ptr();
+
+                let mut add_idx = 0;
+
+                while add_idx < features.len() {
+                    let add_values = NETWORK.l0_threat_weights[features[add_idx]].as_ptr().add(l1);
+
+                    for (i, register) in registers.iter_mut().enumerate() {
+                        let add_weights = load_i8s_as_i16s(add_values.add(i * I16_LANES).cast());
+                        *register = add_i16s(*register, add_weights);
+                    }
+
+                    add_idx += 1;
+                }
+
+                for (i, register) in registers.iter().enumerate() {
+                    store_i16s(output.add(l1 + i * I16_LANES), *register);
+                }
             }
         }
 
@@ -172,27 +199,73 @@ impl ThreatsStackEntry {
     }
 
     pub fn update(&mut self, prev: &Self, king: Square, pov: Player) {
-        let acc = &mut self.accumulators[pov];
-        let mut initialized = false;
+        unsafe {
+            use simd::*;
 
-        for &(from, to, added) in &self.changes.features {
-            let Some(idx) = threat_feature_index(from, to, king, pov) else {
-                continue;
-            };
+            let mut adds = ArrayVec::<usize, 256>::new();
+            let mut subs = ArrayVec::<usize, 256>::new();
 
-            let weights = &NETWORK.l0_threat_weights[idx];
-            let sign = if added { 1 } else { -1 };
+            for &(from, to, added) in &self.changes.features {
+                let Some(idx) = threat_feature_index(from, to, king, pov) else {
+                    continue;
+                };
 
-            for ((value, &previous), &weight) in acc.0.iter_mut().zip(&prev.accumulators[pov].0).zip(weights) {
-                let base = if initialized { *value } else { previous };
-                *value = base + i16::from(weight) * sign;
+                (if added { &mut adds } else { &mut subs }).push(idx);
             }
 
-            initialized = true;
-        }
+            let mut registers = [zero_i16s(); REGISTERS];
 
-        if !initialized {
-            acc.0.copy_from_slice(&prev.accumulators[pov].0);
+            for l1 in (0..L1).step_by(REGISTERS * I16_LANES) {
+                let input = prev.accumulators[pov].0.as_ptr();
+                let output = self.accumulators[pov].0.as_mut_ptr();
+
+                for (i, register) in registers.iter_mut().enumerate() {
+                    *register = load_i16s(input.add(l1 + i * I16_LANES));
+                }
+
+                let mut add_idx = 0;
+                let mut sub_idx = 0;
+
+                while add_idx < adds.len() && sub_idx < subs.len() {
+                    let add_values = NETWORK.l0_threat_weights[adds[add_idx]].as_ptr().add(l1);
+                    let sub_values = NETWORK.l0_threat_weights[subs[sub_idx]].as_ptr().add(l1);
+
+                    for (i, register) in registers.iter_mut().enumerate() {
+                        let add_weights = load_i8s_as_i16s(add_values.add(i * I16_LANES).cast());
+                        let sub_weights = load_i8s_as_i16s(sub_values.add(i * I16_LANES).cast());
+                        *register = add_i16s(*register, sub_i16s(add_weights, sub_weights));
+                    }
+
+                    add_idx += 1;
+                    sub_idx += 1;
+                }
+
+                while add_idx < adds.len() {
+                    let add_values = NETWORK.l0_threat_weights[adds[add_idx]].as_ptr().add(l1);
+
+                    for (i, register) in registers.iter_mut().enumerate() {
+                        let add_weights = load_i8s_as_i16s(add_values.add(i * I16_LANES).cast());
+                        *register = add_i16s(*register, add_weights);
+                    }
+
+                    add_idx += 1;
+                }
+
+                while sub_idx < subs.len() {
+                    let sub_values = NETWORK.l0_threat_weights[subs[sub_idx]].as_ptr().add(l1);
+
+                    for (i, register) in registers.iter_mut().enumerate() {
+                        let sub_weights = load_i8s_as_i16s(sub_values.add(i * I16_LANES).cast());
+                        *register = sub_i16s(*register, sub_weights);
+                    }
+
+                    sub_idx += 1;
+                }
+
+                for (i, register) in registers.iter().enumerate() {
+                    store_i16s(output.add(l1 + i * I16_LANES), *register);
+                }
+            }
         }
 
         self.correct[pov] = true;

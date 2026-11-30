@@ -33,10 +33,10 @@ static mut PIECE_N_LOWER_ATTACKS: [usize; Piece::N] = [0; Piece::N];
 // 2. (Attacker, From square)
 // 3. (Attacker, From square, To square)
 
-static mut LEVEL_1_INDICES: [[[Option<usize>; 2]; Piece::N]; Piece::N] = [[[None; 2]; Piece::N]; Piece::N];
+static mut LEVEL_1_INDICES: [[[Option<u32>; 2]; Piece::N]; Piece::N] = [[[None; 2]; Piece::N]; Piece::N];
 
-static mut LEVEL_2_INDICES: [[usize; Square::N]; Piece::N] = [[0; Square::N]; Piece::N];
-static mut LEVEL_3_INDICES: [[[usize; Square::N]; Square::N]; Piece::N] = [[[0; Square::N]; Square::N]; Piece::N];
+static mut LEVEL_2_INDICES: [[u16; Square::N]; Piece::N] = [[0; Square::N]; Piece::N];
+static mut LEVEL_3_INDICES: [[[u8; Square::N]; Square::N]; Piece::N] = [[[0; Square::N]; Square::N]; Piece::N];
 
 pub fn init() {
     init_piece_target_indices();
@@ -82,7 +82,7 @@ fn init_piece_attack_counts() {
         let mut piece_attacks: usize = 0;
 
         for s in Square::ALL {
-            unsafe { LEVEL_2_INDICES[piece][s] = piece_attacks };
+            unsafe { LEVEL_2_INDICES[piece][s] = piece_attacks as u16 };
 
             // Pawns can't ever be on either back rank
             if piece.kind == Pawn && (s.bb() & bitboards::BACK_RANKS).any() {
@@ -114,11 +114,11 @@ fn init_attacker_victim_direction() {
             let feature_idx = cumulative_attacks + (player_base + piece_target_idx) * attacker_total;
 
             unsafe {
-                LEVEL_1_INDICES[attacker][threatened][0] = Some(feature_idx);
+                LEVEL_1_INDICES[attacker][threatened][0] = Some(feature_idx as u32);
 
                 let excluded = attacker.kind == threatened.kind && attacker.kind != Pawn;
                 if !excluded {
-                    LEVEL_1_INDICES[attacker][threatened][1] = Some(feature_idx);
+                    LEVEL_1_INDICES[attacker][threatened][1] = Some(feature_idx as u32);
                 }
             }
         }
@@ -131,7 +131,7 @@ fn init_victim() {
             let attacks = attacks(piece, from, Bitboard::EMPTY);
 
             for to in Square::ALL {
-                unsafe { LEVEL_3_INDICES[piece][from][to] = (attacks & Bitboard::below(to)).count() as usize };
+                unsafe { LEVEL_3_INDICES[piece][from][to] = (attacks & Bitboard::below(to)).count() };
             }
         }
     }
@@ -161,5 +161,5 @@ pub fn threat_feature_index(
     let attacker_from_block = unsafe { LEVEL_2_INDICES[attacker][from] };
     let attacker_from_to_block = unsafe { LEVEL_3_INDICES[attacker][from][to] };
 
-    Some(attacker_victim_direction_block + attacker_from_block + attacker_from_to_block)
+    Some(attacker_victim_direction_block as usize + attacker_from_block as usize + attacker_from_to_block as usize)
 }

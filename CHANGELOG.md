@@ -7,6 +7,7 @@
 * Add ply-4 in continuation correction history (6.61 +- 4.24)
 * Add score stability time management (3.98 +- 2.95)
 * Stop doing recursive null move pruning (3.52 +- 2.74)
+* Shrink threat index tables and remove branching in threat_feature_index (2.28 +- 1.85)
 
 #### Non-regression
 

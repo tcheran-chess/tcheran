@@ -89,7 +89,7 @@ impl ThreatsStackEntry {
     pub(in crate::engine::eval::nnue) fn refresh(&mut self, board: &Board, pov: Player) {
         self.accumulators[pov] = Accumulator([0; L1]);
 
-        let mut features = vec![];
+        let mut features = ArrayVec::<usize, 255>::new();
 
         let occupied = board.occupancy();
         let king = board.king_square(pov);
@@ -100,10 +100,13 @@ impl ThreatsStackEntry {
 
             for to in attacked {
                 let threatened = board.piece_guaranteed_at(to);
+                let feature = threat_feature_index((piece, from), (threatened, to), king, pov);
 
-                if let Some(feature) = threat_feature_index((piece, from), (threatened, to), king, pov) {
-                    features.push(feature);
+                if feature < 0 {
+                    continue;
                 }
+
+                features.push(feature as usize);
             }
         }
 
@@ -206,11 +209,12 @@ impl ThreatsStackEntry {
             let mut subs = ArrayVec::<usize, 256>::new();
 
             for &(from, to, added) in &self.changes.features {
-                let Some(idx) = threat_feature_index(from, to, king, pov) else {
+                let idx = threat_feature_index(from, to, king, pov);
+                if idx < 0 {
                     continue;
-                };
+                }
 
-                (if added { &mut adds } else { &mut subs }).push(idx);
+                (if added { &mut adds } else { &mut subs }).push(idx as usize);
             }
 
             let mut registers = [zero_i16s(); REGISTERS];

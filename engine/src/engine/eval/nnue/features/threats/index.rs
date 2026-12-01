@@ -33,7 +33,7 @@ static mut PIECE_N_LOWER_ATTACKS: [usize; Piece::N] = [0; Piece::N];
 // 2. (Attacker, From square)
 // 3. (Attacker, From square, To square)
 
-static mut LEVEL_1_INDICES: [[[Option<u32>; 2]; Piece::N]; Piece::N] = [[[None; 2]; Piece::N]; Piece::N];
+static mut LEVEL_1_INDICES: [[[i32; 2]; Piece::N]; Piece::N] = [[[i32::MIN; 2]; Piece::N]; Piece::N];
 
 static mut LEVEL_2_INDICES: [[u16; Square::N]; Piece::N] = [[0; Square::N]; Piece::N];
 static mut LEVEL_3_INDICES: [[[u8; Square::N]; Square::N]; Piece::N] = [[[0; Square::N]; Square::N]; Piece::N];
@@ -111,14 +111,14 @@ fn init_attacker_victim_direction() {
             };
 
             let player_base = unsafe { PIECE_N_TARGET_KINDS[attacker.kind] * threatened.player.idx() };
-            let feature_idx = cumulative_attacks + (player_base + piece_target_idx) * attacker_total;
+            let feature_idx = (cumulative_attacks + (player_base + piece_target_idx) * attacker_total) as isize;
 
             unsafe {
-                LEVEL_1_INDICES[attacker][threatened][0] = Some(feature_idx as u32);
+                LEVEL_1_INDICES[attacker][threatened][0] = feature_idx as i32;
 
                 let excluded = attacker.kind == threatened.kind && attacker.kind != Pawn;
                 if !excluded {
-                    LEVEL_1_INDICES[attacker][threatened][1] = Some(feature_idx as u32);
+                    LEVEL_1_INDICES[attacker][threatened][1] = feature_idx as i32;
                 }
             }
         }
@@ -149,7 +149,7 @@ pub fn threat_feature_index(
     (threatened, to): (Piece, Square),
     king: Square,
     pov: Player,
-) -> Option<usize> {
+) -> isize {
     let attacker = relative_piece(attacker, pov);
     let threatened = relative_piece(threatened, pov);
     let from = from.relative_for(pov).mirrored_horizontally_if(should_mirror(king));
@@ -157,9 +157,9 @@ pub fn threat_feature_index(
 
     let is_forwards = from.idx() < to.idx();
 
-    let attacker_victim_direction_block = unsafe { LEVEL_1_INDICES[attacker][threatened][usize::from(is_forwards)]? };
+    let attacker_victim_direction_block = unsafe { LEVEL_1_INDICES[attacker][threatened][usize::from(is_forwards)] };
     let attacker_from_block = unsafe { LEVEL_2_INDICES[attacker][from] };
     let attacker_from_to_block = unsafe { LEVEL_3_INDICES[attacker][from][to] };
 
-    Some(attacker_victim_direction_block as usize + attacker_from_block as usize + attacker_from_to_block as usize)
+    attacker_victim_direction_block as isize + attacker_from_block as isize + attacker_from_to_block as isize
 }

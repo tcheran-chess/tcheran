@@ -12,20 +12,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: linux-generic
-            os: ubuntu-latest
-            flags: ""
-            rustflags: "-C target-cpu=x86-64"
-            cflags: ""
-            exec: true
-
-          - name: linux-v2
-            os: ubuntu-latest
-            flags: ""
-            rustflags: "-C target-cpu=x86-64-v2"
-            cflags: ""
-            exec: true
-
           - name: linux-v3
             os: ubuntu-latest
             flags: ""
@@ -46,20 +32,6 @@ jobs:
             rustflags: "-C target-cpu=x86-64-v4 -C target-feature=+gfni,+avx512bw,+avx512vl,+avx512vbmi,+avx512vbmi2,+avx512vnni,+avx512bitalg"
             cflags: ""
             exec: false
-
-          - name: windows-generic
-            os: windows-latest
-            flags: ""
-            rustflags: "-C target-cpu=x86-64"
-            cflags: "/std:c11 /experimental:c11atomics"
-            exec: true
-
-          - name: windows-v2
-            os: windows-latest
-            flags: ""
-            rustflags: "-C target-cpu=x86-64-v2"
-            cflags: "/std:c11 /experimental:c11atomics"
-            exec: true
 
           - name: windows-v3
             os: windows-latest

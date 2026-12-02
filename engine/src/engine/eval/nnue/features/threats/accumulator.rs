@@ -145,14 +145,9 @@ impl ThreatsStackEntry {
 
         // Outgoing threats
         let threatened = attacks(piece, sq, occupancy) & occupancy;
-
-        for player in Player::ALL {
-            let threatened = threatened & board.occupancy_for(player);
-
-            for to in threatened {
-                let threatened_piece = board.piece_guaranteed_at(to);
-                features.push((feat_from, (threatened_piece, to), add));
-            }
+        for to in threatened {
+            let threatened_piece = board.piece_guaranteed_at(to);
+            features.push((feat_from, (threatened_piece, to), add));
         }
 
         // Incoming slider threats

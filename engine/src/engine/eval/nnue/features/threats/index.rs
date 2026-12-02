@@ -152,8 +152,9 @@ pub fn threat_feature_index(
 ) -> isize {
     let attacker = relative_piece(attacker, pov);
     let threatened = relative_piece(threatened, pov);
-    let from = from.relative_for(pov).mirrored_horizontally_if(should_mirror(king));
-    let to = to.relative_for(pov).mirrored_horizontally_if(should_mirror(king));
+    let should_mirror = should_mirror(king);
+    let from = from.relative_for(pov).mirrored_horizontally_if(should_mirror);
+    let to = to.relative_for(pov).mirrored_horizontally_if(should_mirror);
 
     let is_forwards = from.idx() < to.idx();
 

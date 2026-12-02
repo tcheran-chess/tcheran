@@ -87,8 +87,6 @@ impl ThreatsStackEntry {
     }
 
     pub(in crate::engine::eval::nnue) fn refresh(&mut self, board: &Board, pov: Player) {
-        self.accumulators[pov] = Accumulator([0; L1]);
-
         let mut features = ArrayVec::<usize, 255>::new();
 
         let occupied = board.occupancy();

@@ -13,6 +13,7 @@
 * Shrink threat index tables and remove branching in threat_feature_index (2.28 +- 1.85)
 * Quiet scoring speedups (15.5% speedup on zen5! 12.30 +- 5.85 VSTC)
 * Various threat accumulator speedups (8.41 +- 4.83 VSTC)
+* Quicker threat updates for captures (2.63 +- 2.13 VSTC)
 
 #### Non-regression
 

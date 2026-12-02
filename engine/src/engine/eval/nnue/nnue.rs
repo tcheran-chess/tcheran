@@ -140,4 +140,9 @@ impl MoveObserver for NetworkStackEntry {
         self.psqt.remove(board, sq, piece);
         self.threats.remove(board, sq, piece);
     }
+
+    fn change(&mut self, board: &Board, sq: Square, old: Piece, new: Piece) {
+        self.psqt.change(board, sq, old, new);
+        self.threats.change(board, sq, old, new);
+    }
 }

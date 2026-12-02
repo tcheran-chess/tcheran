@@ -11,16 +11,19 @@ use crate::chess::{
 
 pub trait MoveObserver {
     fn init(&mut self, moved_piece: Piece, mv: Move);
+
     fn set(&mut self, board: &Board, sq: Square, piece: Piece);
     fn remove(&mut self, board: &Board, sq: Square, piece: Piece);
+    fn change(&mut self, board: &Board, sq: Square, old: Piece, new: Piece);
 }
 
 struct NullObserver;
 
 impl MoveObserver for NullObserver {
-    fn init(&mut self, _moved_piece: Piece, _move: Move) {}
-    fn set(&mut self, _board: &Board, _sq: Square, _piece: Piece) {}
-    fn remove(&mut self, _board: &Board, _sq: Square, _piece: Piece) {}
+    fn init(&mut self, _: Piece, _: Move) {}
+    fn set(&mut self, _: &Board, _: Square, _: Piece) {}
+    fn remove(&mut self, _: &Board, _: Square, _: Piece) {}
+    fn change(&mut self, _: &Board, _: Square, _: Piece, _: Piece) {}
 }
 
 #[derive(Debug, Copy, Clone)]
@@ -373,15 +376,13 @@ impl Game {
         zones.contains(mv.to())
     }
 
-    fn set_at(&mut self, sq: Square, piece: Piece, observer: &mut impl MoveObserver) {
-        observer.set(&self.board, sq, piece);
+    fn set_at(&mut self, sq: Square, piece: Piece) {
         self.board.set_at(sq, piece);
         self.toggle_piece_in_hashes(sq, piece);
     }
 
-    fn remove_at(&mut self, sq: Square, observer: &mut impl MoveObserver) -> Piece {
+    fn remove_at(&mut self, sq: Square) -> Piece {
         let removed_piece = self.board.piece_guaranteed_at(sq);
-        observer.remove(&self.board, sq, removed_piece);
         self.board.remove_at(sq);
         self.toggle_piece_in_hashes(sq, removed_piece);
 
@@ -751,6 +752,7 @@ impl Game {
         let other_player = player.other();
 
         let moved_piece = self.board.piece_guaranteed_at(from);
+        let placed = mv.promotion().map_or(moved_piece, |p| Piece::new(player, p.piece()));
         let maybe_captured_piece = self.board.piece_at(to);
 
         observer.init(moved_piece, mv);
@@ -780,28 +782,37 @@ impl Game {
 
         self.history.push(history);
 
-        self.remove_at(from, observer);
+        self.remove_at(from);
+        observer.remove(&self.board, from, moved_piece);
 
-        if maybe_captured_piece.is_some() {
-            self.remove_at(to, observer);
-        }
+        if mv.is_castling()
+            && let Some((king_to, rook_to)) = self.castle_rights[player].castle_dst_squares(player, to)
+        {
+            // The rook was 'captured'
+            let rook = self.remove_at(to);
+            observer.remove(&self.board, to, rook);
 
-        // Move the piece to the destination, unless we're castling.
-        // If we're castling, the destination square is the rook's square, which is not where the king
-        // ends up. We'll move it to the right square later on.
-        if let Some(promoted_to) = mv.promotion() {
-            let promoted_piece = Piece::new(player, promoted_to.piece());
-            self.set_at(to, promoted_piece, observer);
-        } else if !mv.is_castling() {
-            self.set_at(to, moved_piece, observer);
-        }
+            self.set_at(king_to, placed);
+            observer.set(&self.board, king_to, placed);
 
-        // If we moved a pawn to the en passant target, this was an en passant capture, so we
-        // remove the captured pawn from the board.
-        if mv.is_en_passant() {
-            // Remove the piece behind the square the pawn just moved to
-            let capture_square = to.backward(player);
-            self.remove_at(capture_square, observer);
+            self.set_at(rook_to, rook);
+            observer.set(&self.board, rook_to, rook);
+        } else if let Some(captured_piece) = maybe_captured_piece {
+            self.remove_at(to);
+            self.set_at(to, placed);
+            observer.change(&self.board, to, captured_piece, placed);
+        } else {
+            self.set_at(to, placed);
+            observer.set(&self.board, to, placed);
+
+            // If we moved a pawn to the en passant target, this was an en passant capture, so we
+            // remove the captured pawn from the board.
+            if mv.is_en_passant() {
+                // Remove the piece behind the square the pawn just moved to
+                let capture_square = to.backward(player);
+                let pawn = self.remove_at(capture_square);
+                observer.remove(&self.board, capture_square, pawn);
+            }
         }
 
         let new_en_passant_target = if mv.is_double_push() {
@@ -828,15 +839,6 @@ impl Game {
         }
 
         self.en_passant_target = new_en_passant_target;
-
-        if mv.is_castling()
-            && let Some((king_to, rook_to)) = self.castle_rights[player].castle_dst_squares(player, to)
-        {
-            self.set_at(king_to, moved_piece, observer);
-
-            // The rook was 'captured'
-            self.set_at(rook_to, maybe_captured_piece.unwrap(), observer);
-        }
 
         // If we moved the king, we lose castle rights
         if moved_piece.kind == King {

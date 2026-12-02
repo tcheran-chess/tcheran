@@ -63,11 +63,15 @@ impl MoveObserver for ThreatsStackEntry {
     }
 
     fn set(&mut self, board: &Board, sq: Square, piece: Piece) {
-        self.diff(board, sq, piece, true);
+        self.single_change_threats(board, sq, piece, true);
     }
 
     fn remove(&mut self, board: &Board, sq: Square, piece: Piece) {
-        self.diff(board, sq, piece, false);
+        self.single_change_threats(board, sq, piece, false);
+    }
+
+    fn change(&mut self, board: &Board, sq: Square, old: Piece, new: Piece) {
+        self.piece_change_threats(board, sq, old, new);
     }
 }
 
@@ -138,30 +142,42 @@ impl ThreatsStackEntry {
         self.correct[pov] = true;
     }
 
-    fn diff(&mut self, board: &Board, sq: Square, piece: Piece, add: bool) {
-        let features = &mut self.changes.features;
-        let occupancy = board.occupancy();
-        let feat_from = (piece, sq);
-
-        let bishop_attacks = bishop_attacks(sq, occupancy);
-        let rook_attacks = rook_attacks(sq, occupancy);
-        let slider_attacks = bishop_attacks | rook_attacks;
-        let targets = occupancy & !board.all_kings();
-
-        // Outgoing threats
+    #[inline(always)]
+    fn push_outgoing_threats(
+        &mut self,
+        board: &Board,
+        sq: Square,
+        piece: Piece,
+        add: bool,
+        bishop_attacks: Bitboard,
+        rook_attacks: Bitboard,
+    ) {
         let threatened = match piece.kind {
             Pawn => pawn_attacks(sq, piece.player) & !board.all_diagonal_sliders(),
             Knight => knight_attacks(sq),
             Bishop => bishop_attacks & !board.all_queens(),
             Rook => rook_attacks & !board.all_queens(),
-            Queen => slider_attacks,
+            Queen => bishop_attacks | rook_attacks,
             King => Bitboard::EMPTY,
-        } & targets;
+        } & board.occupancy()
+            & !board.all_kings();
 
         for to in threatened {
             let threatened_piece = board.piece_guaranteed_at(to);
-            features.push((feat_from, (threatened_piece, to), add));
+            self.changes.features.push(((piece, sq), (threatened_piece, to), add));
         }
+    }
+
+    fn single_change_threats(&mut self, board: &Board, sq: Square, piece: Piece, add: bool) {
+        let occupancy = board.occupancy();
+        let bishop_attacks = bishop_attacks(sq, occupancy);
+        let rook_attacks = rook_attacks(sq, occupancy);
+        self.push_outgoing_threats(board, sq, piece, add, bishop_attacks, rook_attacks);
+
+        let features = &mut self.changes.features;
+        let feat_from = (piece, sq);
+        let slider_attacks = bishop_attacks | rook_attacks;
+        let targets = occupancy & !board.all_kings();
 
         // Incoming slider threats
         let slider_threats =
@@ -206,6 +222,45 @@ impl ThreatsStackEntry {
         for non_slider_threat_sq in non_slider_threats {
             let non_slider_threat_piece = board.piece_guaranteed_at(non_slider_threat_sq);
             features.push(((non_slider_threat_piece, non_slider_threat_sq), feat_from, add));
+        }
+    }
+
+    fn piece_change_threats(&mut self, board: &Board, sq: Square, old_piece: Piece, new_piece: Piece) {
+        let occupancy = board.occupancy();
+        let bishop_attacks = bishop_attacks(sq, occupancy);
+        let rook_attacks = rook_attacks(sq, occupancy);
+
+        self.push_outgoing_threats(board, sq, old_piece, false, bishop_attacks, rook_attacks);
+        self.push_outgoing_threats(board, sq, new_piece, true, bishop_attacks, rook_attacks);
+
+        let sliders = (bishop_attacks & board.all_diagonal_sliders()) | (rook_attacks & board.all_orthogonal_sliders());
+        let knights = knight_attacks(sq) & board.all_knights();
+        let pawns = (pawn_attacks(sq, White) & board.pawns(Black)) | (pawn_attacks(sq, Black) & board.pawns(White));
+
+        let incoming = |piece: Piece| match piece.kind {
+            King => Bitboard::EMPTY,
+            Queen => knights | (sliders & board.all_queens()),
+            Bishop => knights | sliders,
+            _ => knights | sliders | pawns,
+        };
+
+        let old_incoming_threats = incoming(old_piece);
+        let new_incoming_threats = incoming(new_piece);
+
+        for from in old_incoming_threats | new_incoming_threats {
+            let attacking_piece = board.piece_guaranteed_at(from);
+
+            if old_incoming_threats.contains(from) {
+                self.changes
+                    .features
+                    .push(((attacking_piece, from), (old_piece, sq), false));
+            }
+
+            if new_incoming_threats.contains(from) {
+                self.changes
+                    .features
+                    .push(((attacking_piece, from), (new_piece, sq), true));
+            }
         }
     }
 

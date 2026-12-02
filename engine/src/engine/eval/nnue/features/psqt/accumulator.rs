@@ -74,6 +74,11 @@ impl MoveObserver for PsqtStackEntry {
     fn remove(&mut self, _: &Board, sq: Square, piece: Piece) {
         self.changes.subs.push((piece, sq));
     }
+
+    fn change(&mut self, _: &Board, sq: Square, old: Piece, new: Piece) {
+        self.changes.adds.push((new, sq));
+        self.changes.subs.push((old, sq));
+    }
 }
 
 const REGISTERS: usize = if cfg!(target_feature = "avx512bw") { 16 } else { 8 };

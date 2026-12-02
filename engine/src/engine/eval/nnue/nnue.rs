@@ -119,13 +119,23 @@ impl MoveObserver for NetworkStackEntry {
         self.threats.init(moved_piece, mv);
     }
 
-    fn set(&mut self, board: &Board, sq: Square, piece: Piece) {
-        self.psqt.set(board, sq, piece);
-        self.threats.set(board, sq, piece);
+    fn set(&mut self, board: &Board, piece: Piece, sq: Square) {
+        self.psqt.set(board, piece, sq);
+        self.threats.set(board, piece, sq);
     }
 
-    fn remove(&mut self, board: &Board, sq: Square, piece: Piece) {
-        self.psqt.remove(board, sq, piece);
-        self.threats.remove(board, sq, piece);
+    fn remove(&mut self, board: &Board, piece: Piece, sq: Square) {
+        self.psqt.remove(board, piece, sq);
+        self.threats.remove(board, piece, sq);
+    }
+
+    fn moved(&mut self, board: &Board, piece: Piece, from: Square, to: Square) {
+        self.psqt.moved(board, piece, from, to);
+        self.threats.moved(board, piece, from, to);
+    }
+
+    fn changed(&mut self, board: &Board, sq: Square, old: Piece, new: Piece) {
+        self.psqt.changed(board, sq, old, new);
+        self.threats.changed(board, sq, old, new);
     }
 }

@@ -66,12 +66,22 @@ impl MoveObserver for PsqtStackEntry {
         self.changes.mv = mv;
     }
 
-    fn set(&mut self, _: &Board, sq: Square, piece: Piece) {
+    fn set(&mut self, _: &Board, piece: Piece, sq: Square) {
         self.changes.adds.push((piece, sq));
     }
 
-    fn remove(&mut self, _: &Board, sq: Square, piece: Piece) {
+    fn remove(&mut self, _: &Board, piece: Piece, sq: Square) {
         self.changes.subs.push((piece, sq));
+    }
+
+    fn moved(&mut self, _: &Board, piece: Piece, from: Square, to: Square) {
+        self.changes.adds.push((piece, to));
+        self.changes.subs.push((piece, from));
+    }
+
+    fn changed(&mut self, _: &Board, sq: Square, old: Piece, new: Piece) {
+        self.changes.adds.push((new, sq));
+        self.changes.subs.push((old, sq));
     }
 }
 

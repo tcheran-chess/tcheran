@@ -62,12 +62,22 @@ impl MoveObserver for ThreatsStackEntry {
         self.changes.mv = mv;
     }
 
-    fn set(&mut self, board: &Board, sq: Square, piece: Piece) {
-        self.diff(board, sq, piece, true);
+    fn set(&mut self, board: &Board, piece: Piece, sq: Square) {
+        self.single_change_threats(board, board.occupancy(), sq, piece, true);
     }
 
-    fn remove(&mut self, board: &Board, sq: Square, piece: Piece) {
-        self.diff(board, sq, piece, false);
+    fn remove(&mut self, board: &Board, piece: Piece, sq: Square) {
+        self.single_change_threats(board, board.occupancy(), sq, piece, false);
+    }
+
+    fn moved(&mut self, board: &Board, piece: Piece, from: Square, to: Square) {
+        let occupancy = board.occupancy().with(to);
+        self.single_change_threats(board, occupancy, from, piece, false);
+        self.single_change_threats(board, occupancy, to, piece, true);
+    }
+
+    fn changed(&mut self, board: &Board, sq: Square, old: Piece, new: Piece) {
+        self.piece_change_threats(board, sq, old, new);
     }
 }
 
@@ -138,9 +148,8 @@ impl ThreatsStackEntry {
         self.correct[pov] = true;
     }
 
-    fn diff(&mut self, board: &Board, sq: Square, piece: Piece, add: bool) {
+    fn single_change_threats(&mut self, board: &Board, occupancy: Bitboard, sq: Square, piece: Piece, add: bool) {
         let features = &mut self.changes.features;
-        let occupancy = board.occupancy();
         let feat_from = (piece, sq);
 
         // Outgoing threats
@@ -191,6 +200,49 @@ impl ThreatsStackEntry {
         for non_slider_threat_sq in non_slider_threats {
             let non_slider_threat_piece = board.piece_guaranteed_at(non_slider_threat_sq);
             features.push(((non_slider_threat_piece, non_slider_threat_sq), feat_from, add));
+        }
+    }
+
+    fn piece_change_threats(&mut self, board: &Board, sq: Square, old_piece: Piece, new_piece: Piece) {
+        let features = &mut self.changes.features;
+        let occupancy = board.occupancy();
+
+        // Outgoing threats
+        let previously_threatened = attacks(old_piece, sq, occupancy) & occupancy;
+        for to in previously_threatened {
+            let threatened_piece = board.piece_guaranteed_at(to);
+            features.push(((old_piece, sq), (threatened_piece, to), false));
+        }
+
+        let newly_threatened = attacks(new_piece, sq, occupancy) & occupancy;
+        for to in newly_threatened {
+            let threatened_piece = board.piece_guaranteed_at(to);
+            features.push(((new_piece, sq), (threatened_piece, to), true));
+        }
+
+        // Incoming threats
+        let bishop_attacks = bishop_attacks(sq, occupancy);
+        let rook_attacks = rook_attacks(sq, occupancy);
+
+        let threats = {
+            let diagonal_threats = board.all_diagonal_sliders() & bishop_attacks;
+            let orthogonal_threats = board.all_orthogonal_sliders() & rook_attacks;
+            let white_pawn_attacks = pawn_attacks(sq, White) & board.pawns(Black);
+            let black_pawn_attacks = pawn_attacks(sq, Black) & board.pawns(White);
+            let knight_attacks = knight_attacks(sq) & board.all_knights();
+            let king_attacks = king_attacks(sq) & board.all_kings();
+            diagonal_threats
+                | orthogonal_threats
+                | white_pawn_attacks
+                | black_pawn_attacks
+                | knight_attacks
+                | king_attacks
+        };
+
+        for threat_sq in threats {
+            let threat_piece = board.piece_guaranteed_at(threat_sq);
+            features.push(((threat_piece, threat_sq), (old_piece, sq), false));
+            features.push(((threat_piece, threat_sq), (new_piece, sq), true));
         }
     }
 

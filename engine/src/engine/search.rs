@@ -577,7 +577,14 @@ pub fn negamax(
     if let Some(mv) = singular_extension_candidate {
         let tt_score = tt_entry.as_ref().unwrap().score;
 
-        let se_beta = tt_score - depth * singular_extension_margin();
+        let history = if mv.is_quiet() {
+            ctx.tables.quiet_history.get(game, mv) + ctx.tables.conthist.get(game, ctx.stack, plies, mv)
+        } else {
+            ctx.tables.tactical_history.get(game, mv)
+        };
+
+        let se_margin = depth * singular_extension_margin() + (history / 1024).clamp(-depth.as_i32() / 4, depth / 4);
+        let se_beta = (tt_score - se_margin).clamp_to_eval();
         let se_depth = (depth - 1) / 2u8;
 
         ctx.stack.get(plies).excluded_mv = Some(mv);

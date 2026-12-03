@@ -670,11 +670,7 @@ pub fn negamax(
             continue;
         }
 
-        if lmr_depth <= see_prune_depth()
-            && moves.stage > GenStage::GoodTacticals
-            && !is_root
-            && !is_pv
-            && !best_score.is_loss()
+        if lmr_depth <= see_prune_depth() && moves.stage > GenStage::GoodTacticals && !is_root && !best_score.is_loss()
         {
             let margin = if mv.is_quiet() {
                 lmr_depth * lmr_depth * see_quiet_margin()

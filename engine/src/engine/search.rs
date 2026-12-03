@@ -26,6 +26,7 @@ use crate::{
         see::see,
         transposition_table::NodeBound,
     },
+    util::arrayvec::ArrayVec,
 };
 
 pub const MAX_SEARCH_DEPTH: u8 = u8::MAX - 1;
@@ -620,8 +621,8 @@ pub fn negamax(
     let mut moves_tried = 0;
     let mut node_pv = PrincipalVariation::new();
 
-    let mut tacticals_tried = MoveList::new();
-    let mut quiets_tried = MoveList::new();
+    let mut tacticals_tried = ArrayVec::<Move, 32>::new();
+    let mut quiets_tried = ArrayVec::<Move, 32>::new();
 
     while let Some(mv) = moves.next(game, ctx.tables, ctx.stack, plies) {
         if Some(mv) == excluded_mv {
@@ -801,12 +802,14 @@ pub fn negamax(
             }
         }
 
-        if !mv.is_quiet() {
-            tacticals_tried.push(mv);
-        }
+        if moves_tried < 32 {
+            if !mv.is_quiet() {
+                tacticals_tried.push(mv);
+            }
 
-        if mv.is_quiet() {
-            quiets_tried.push(mv);
+            if mv.is_quiet() {
+                quiets_tried.push(mv);
+            }
         }
     }
 

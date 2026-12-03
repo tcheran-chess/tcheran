@@ -7,6 +7,7 @@ use crate::{
         params::*,
         search::{MAX_PLIES_ARRAY_SIZE, SearchContext, SearchStack, types::Depth},
     },
+    util::arrayvec::ArrayVec,
 };
 
 pub fn init() {
@@ -115,7 +116,7 @@ impl QuietHistoryTable {
         self.0[game.player][mv.from()][mv.to()][from_threatened][to_threatened].update(bonus);
     }
 
-    pub fn update(&mut self, game: &Game, mv: Move, depth: Depth, other_quiets_tried: &MoveList) {
+    pub fn update(&mut self, game: &Game, mv: Move, depth: Depth, other_quiets_tried: &ArrayVec<Move, 32>) {
         let bonus = quiet_history_bonus(depth);
         let malus = quiet_history_malus(depth);
 
@@ -162,7 +163,7 @@ impl TacticalHistoryTable {
         self.0[capturing_piece][capture_square][captured_piece][from_threatened][to_threatened].update(bonus);
     }
 
-    pub fn update(&mut self, mv: Move, game: &Game, depth: Depth, other_captures_tried: &MoveList) {
+    pub fn update(&mut self, mv: Move, game: &Game, depth: Depth, other_captures_tried: &ArrayVec<Move, 32>) {
         let bonus = capture_history_bonus(depth);
         let malus = capture_history_malus(depth);
 
@@ -236,7 +237,7 @@ impl ContHistTable {
         previous_move: Move,
         mv: Move,
         depth: Depth,
-        quiets_tried: &MoveList,
+        quiets_tried: &ArrayVec<Move, 32>,
         total: i32,
     ) {
         let bonus = continuation_history_bonus(depth);
@@ -258,7 +259,7 @@ impl ContHistTable {
         plies: u8,
         mv: Move,
         depth: Depth,
-        quiets_tried: &MoveList,
+        quiets_tried: &ArrayVec<Move, 32>,
     ) {
         let total = self.get(game, stack, plies, mv);
 

@@ -5,6 +5,7 @@
 * Network 26, threat inputs (6.60 +- 4.15)
 * Manual SIMD for threat refreshes and updates (13.59 +- 6.20 STC)
 * Add ply-4 in continuation correction history (6.61 +- 4.24)
+* Network 27, doubling the number of king buckets to 16 (4.11 +- 3.07)
 * Add score stability time management (3.98 +- 2.95)
 * Stop doing recursive null move pruning (3.52 +- 2.74)
 * Shrink threat index tables and remove branching in threat_feature_index (2.28 +- 1.85)

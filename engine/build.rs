@@ -14,7 +14,7 @@ include!("src/engine/eval/nnue/network.rs");
 // Make magic number consts available for preprocessing
 include!("src/chess/moves/tables/magic_consts.rs");
 
-const NETWORK_FILE: &str = "v26-ec12fad4.nnue";
+const NETWORK_FILE: &str = "v27-16eb924c.nnue";
 const DOWNLOAD_BASE_URL: &str = "https://github.com/tcheran-chess/tcheran-networks/releases/download/networks";
 
 fn main() {

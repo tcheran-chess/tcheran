@@ -44,14 +44,14 @@ pub const L3: usize = 32;
 
 #[rustfmt::skip]
 const BUCKET_SCHEME: [usize; 32] = [
-    0, 1, 2, 3,
-    4, 4, 5, 5,
-    6, 6, 6, 6,
-    6, 6, 6, 6,
-    7, 7, 7, 7,
-    7, 7, 7, 7,
-    7, 7, 7, 7,
-    7, 7, 7, 7,
+     0,  1,  2,  3,
+     4,  5,  6,  7,
+     8,  9, 10, 11,
+     8,  9, 10, 11,
+    12, 12, 13, 13,
+    12, 12, 13, 13,
+    14, 14, 15, 15,
+    14, 14, 15, 15
 ];
 
 pub const INPUT_BUCKETS: usize = get_num_buckets(&BUCKET_SCHEME);

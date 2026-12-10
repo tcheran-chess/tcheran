@@ -680,7 +680,7 @@ pub fn negamax(
                 lmr_depth * lmr_depth * see_quiet_margin() - (history / see_prune_quiet_history_divisor())
             } else {
                 lmr_depth * see_capture_margin() - (history / see_prune_noisy_history_divisor())
-            };
+            }.min(0);
 
             if !see(game, mv, margin) {
                 continue;

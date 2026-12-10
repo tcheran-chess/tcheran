@@ -45,7 +45,8 @@ parameters!(
 
     see_quiet_margin: i32 = -55 [-256..-8];
     see_capture_margin: i32 = -240 [-256..-8];
-    see_prune_history_divisor: i32 = 12 [8..128];
+    see_prune_quiet_history_divisor: i32 = 24 [8..128];
+    see_prune_noisy_history_divisor: i32 = 12 [8..128];
     see_prune_depth: u8 = 10 [2..16];
 
     lmp_depth: u8 = 6 [1..10];

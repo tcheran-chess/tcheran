@@ -677,9 +677,9 @@ pub fn negamax(
             && !best_score.is_loss()
         {
             let margin = if mv.is_quiet() {
-                lmr_depth * lmr_depth * see_quiet_margin()
+                lmr_depth * lmr_depth * see_quiet_margin() - (history / see_prune_quiet_history_divisor())
             } else {
-                lmr_depth * see_capture_margin() - (history / see_prune_history_divisor())
+                lmr_depth * see_capture_margin() - (history / see_prune_noisy_history_divisor())
             };
 
             if !see(game, mv, margin) {

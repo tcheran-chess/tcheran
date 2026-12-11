@@ -538,6 +538,10 @@ pub fn negamax(
                 return verify_null_score;
             }
         }
+
+        if null_score < s.beta && null_score >= s.beta - 100 && depth >= 2 {
+            depth -= 1;
+        }
     }
 
     if !is_root && tt_entry.is_none() && depth >= iir_depth() {

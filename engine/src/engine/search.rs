@@ -483,7 +483,7 @@ pub fn negamax(
         && !in_check
         && !in_singular_search
         && !ctx.in_nmp
-        && eval >= s.beta
+        && eval >= s.beta + null_move_pruning_margin()
         // Don't let a player play a null move in response to a null move
         && ctx.stack.last(plies).is_some_and(|s| s.mv.is_some())
         && !game.zugzwang_likely()

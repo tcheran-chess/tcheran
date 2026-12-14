@@ -20,6 +20,7 @@ parameters!(
     razoring_margin: i32 = 443 [8..512];
     razoring_depth: u8 = 5 [2..10];
 
+    null_move_pruning_margin: i32 = 60 [16..512];
     null_move_pruning_base_reduction: u8 = 5 [2..10];
     null_move_pruning_reduction_factor: u8 = 5 [2..10];
 

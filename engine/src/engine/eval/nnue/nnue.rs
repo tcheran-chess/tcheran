@@ -39,6 +39,18 @@ pub fn should_mirror(king: Square) -> bool {
     king.file() >= File::E
 }
 
+pub(super) fn king_destination(mv: Move, player: Player) -> Square {
+    use crate::chess::squares;
+
+    if !mv.is_castling() {
+        mv.to()
+    } else if mv.to().file() > mv.from().file() {
+        squares::kingside_king_castle_end(player)
+    } else {
+        squares::queenside_king_castle_end(player)
+    }
+}
+
 pub struct NNUE {
     pub(super) stack: Vec<NetworkStackEntry>,
     pub(super) current_idx: usize,

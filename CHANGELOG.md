@@ -16,6 +16,7 @@
 
 #### Non-regression
 
+* Fix king destination square in NNUE code for DFRC (12.12 +- 6.47)
 * Only change corrhist on upcoming repetition if the draw is better (5.09 +- 4.49)
 * Fix some issues with upcoming repetition detection (4.56 +- 4.34)
 * Tweak IIR conditions (4.42 +- 4.38)

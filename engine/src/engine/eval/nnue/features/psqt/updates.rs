@@ -2,7 +2,7 @@ use crate::{
     chess::prelude::*,
     engine::eval::nnue::{
         NNUE,
-        nnue::{input_bucket, should_mirror},
+        nnue::{input_bucket, king_destination, should_mirror},
     },
 };
 
@@ -44,15 +44,14 @@ fn last_good_efficient_update_index(nnue: &NNUE, pov: Player) -> Option<usize> {
         // mirrored and will require a full refresh.
         if entry.changes.moved_piece.kind == King && entry.changes.moved_piece.player == pov {
             let from = entry.changes.mv.from();
-            let to = entry.changes.mv.to();
+            let to = king_destination(entry.changes.mv, pov);
 
             let crossed_mirroring_boundary = should_mirror(from) != should_mirror(to);
             if crossed_mirroring_boundary {
                 return None;
             }
 
-            let changed_input_bucket =
-                input_bucket(entry.changes.mv.from(), pov) != input_bucket(entry.changes.mv.to(), pov);
+            let changed_input_bucket = input_bucket(from, pov) != input_bucket(to, pov);
 
             if changed_input_bucket {
                 return None;

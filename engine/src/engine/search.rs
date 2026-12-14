@@ -919,7 +919,8 @@ pub fn quiescence(
         return if in_check { Eval::DRAW } else { eval(ctx.nnue, game) };
     }
 
-    if s.alpha < Eval::DRAW && has_upcoming_repetition(game, plies) {
+    let draw_available = s.alpha < Eval::DRAW && has_upcoming_repetition(game, plies);
+    if draw_available {
         s.alpha = Eval::DRAW;
 
         if !in_check {
@@ -942,7 +943,11 @@ pub fn quiescence(
     let mut tt_pv = is_pv;
 
     if let Some(ref tt_entry) = tt_entry {
-        if !is_pv && score_is_usable(tt_entry.score, tt_entry.bound, s) && !tt_entry.score.is_decisive() {
+        if !is_pv
+            && !draw_available
+            && score_is_usable(tt_entry.score, tt_entry.bound, s)
+            && !tt_entry.score.is_decisive()
+        {
             return tt_entry.score;
         }
 
@@ -981,7 +986,7 @@ pub fn quiescence(
         s.alpha = eval;
     }
 
-    let mut best_score = eval;
+    let mut best_score = if draw_available { eval.max(Eval::DRAW) } else { eval };
     let mut best_move = None;
     let mut node_bound = NodeBound::Upper;
     let mut legal_moves = 0;
@@ -1061,8 +1066,10 @@ pub fn quiescence(
         return Eval::mated_in(plies);
     }
 
-    ctx.tt
-        .insert(game.hash, node_bound, best_move, best_score, raw_eval, Depth(0), plies, tt_pv);
+    if !draw_available || best_score > Eval::DRAW {
+        ctx.tt
+            .insert(game.hash, node_bound, best_move, best_score, raw_eval, Depth(0), plies, tt_pv);
+    }
 
     best_score
 }

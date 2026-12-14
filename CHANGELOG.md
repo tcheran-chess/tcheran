@@ -19,6 +19,7 @@
 * Don't refresh PSQT accumulators for opposite POV king moves (3.64 +- 3.86 VSTC)
 * Don't exit SEE on the opponent's turn if we're equal (2.24 +- 3.40)
 * Stop at null moves when looking for repetitions (1.86 +- 3.21)
+* Fix en-passant occupancy in SEE (0.59 +- 2.40)
 * Decisive scores are no longer returned when doing TT cutoffs in qsearch (0.56 +- 2.46)
 * Use a linear formula for best move stability (-0.22 +- 2.04)
 * Introduce root moves array

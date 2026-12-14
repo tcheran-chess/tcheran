@@ -67,7 +67,7 @@ pub fn see(game: &Game, mv: Move, threshold: i32) -> bool {
     occupied.set(to);
 
     if mv.is_en_passant() {
-        occupied.unset(game.en_passant_target.unwrap());
+        occupied.unset(to.backward(game.player));
     }
 
     let white_pinned = game.pinned[White];

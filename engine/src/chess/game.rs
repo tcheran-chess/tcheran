@@ -228,8 +228,8 @@ impl Game {
         game.major_piece_hash = zobrist::hash_pieces(&game, is_major_piece);
         game.minor_piece_hash = zobrist::hash_pieces(&game, is_minor_piece);
         game.non_pawn_hash = [
-            zobrist::hash_pieces(&game, |p| p.player == White),
-            zobrist::hash_pieces(&game, |p| p.player == Black),
+            zobrist::hash_pieces(&game, |p| p.player == White && p.kind != Pawn),
+            zobrist::hash_pieces(&game, |p| p.player == Black && p.kind != Pawn),
         ];
 
         game.update_threats();

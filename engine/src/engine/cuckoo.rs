@@ -17,13 +17,14 @@ static mut CUCKOO_KEYS: [ZobristHash; SIZE] = [ZobristHash(0u64); SIZE];
 static mut CUCKOO_MOVES: [Option<Move>; SIZE] = [None; SIZE];
 
 pub fn has_upcoming_repetition(game: &Game, ply: u8) -> bool {
-    let end = (game.halfmove_clock as usize).min(game.history.len());
+    let history = game.repetition_history();
+    let end = history.len();
 
     if end < 3 {
         return false;
     }
 
-    let prev_key = |p: usize| game.history[game.history.len() - p].hash;
+    let prev_key = |p: usize| history[end - p].hash;
 
     let occupancy = game.board.occupancy();
     let current_key = game.hash;

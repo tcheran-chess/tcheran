@@ -129,6 +129,7 @@ pub struct History {
     pub castle_rights: [CastleRights; Player::N],
     pub en_passant_target: Option<Square>,
     pub halfmove_clock: u32,
+    pub last_null_ply: u32,
 
     pub hash: ZobristHash,
     pub pawn_hash: ZobristHash,
@@ -160,6 +161,7 @@ pub struct Game {
     pub en_passant_target: Option<Square>,
     pub halfmove_clock: u32,
     pub plies: u32,
+    pub last_null_ply: u32,
 
     pub hash: ZobristHash,
     pub pawn_hash: ZobristHash,
@@ -216,6 +218,7 @@ impl Game {
             non_pawn_hash: [ZobristHash::uninit(); Player::N],
 
             history: Vec::with_capacity(1024),
+            last_null_ply: 0,
 
             is_frc,
         };
@@ -277,18 +280,17 @@ impl Game {
         false
     }
 
+    pub fn repetition_history(&self) -> &[History] {
+        let plies_since_null = self.plies - self.last_null_ply;
+        let lookback = self.halfmove_clock.min(plies_since_null) as usize;
+        &self.history[self.history.len().saturating_sub(lookback)..]
+    }
+
     pub fn is_repeated_position(&self, plies: u8) -> bool {
         let plies = plies as usize;
 
         let mut seen = false;
-        for (plies_back, position) in self
-            .history
-            .iter()
-            .rev()
-            .enumerate()
-            .take(self.halfmove_clock as usize)
-            .skip(3)
-            .step_by(2)
+        for (plies_back, position) in self.repetition_history().iter().rev().enumerate().skip(3).step_by(2)
         {
             if position.hash == self.hash {
                 // If the move happened before during search, use two-fold.
@@ -764,6 +766,7 @@ impl Game {
             castle_rights: self.castle_rights,
             en_passant_target: self.en_passant_target,
             halfmove_clock: self.halfmove_clock,
+            last_null_ply: self.last_null_ply,
 
             hash: self.hash,
             pawn_hash: self.pawn_hash,
@@ -883,6 +886,7 @@ impl Game {
             castle_rights: self.castle_rights,
             en_passant_target: self.en_passant_target,
             halfmove_clock: self.halfmove_clock,
+            last_null_ply: self.last_null_ply,
 
             hash: self.hash,
             pawn_hash: self.pawn_hash,
@@ -905,6 +909,7 @@ impl Game {
         self.en_passant_target = None;
 
         self.plies += 1;
+        self.last_null_ply = self.plies;
 
         self.player = self.player.other();
         self.hash.toggle_side_to_play();
@@ -970,6 +975,7 @@ impl Game {
         let history = self.history.pop().unwrap();
         assert!(history.mv.is_none());
 
+        self.last_null_ply = history.last_null_ply;
         self.plies -= 1;
         self.player = self.player.other();
         self.hash = history.hash;

@@ -13,6 +13,7 @@
 
 #### Non-regression
 
+* Only change corrhist on upcoming repetition if the draw is better (5.09 +- 4.49)
 * Fix some issues with upcoming repetition detection (4.56 +- 4.34)
 * Don't refresh PSQT accumulators for opposite POV king moves (3.64 +- 3.86 VSTC)
 * Decisive scores are no longer returned when doing TT cutoffs in qsearch (0.56 +- 2.46)

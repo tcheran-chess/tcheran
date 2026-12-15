@@ -306,9 +306,11 @@ pub fn negamax(
             if !in_check {
                 let eval = correct_eval(game, eval(ctx.nnue, game), ctx, plies);
 
-                ctx.tables
-                    .corrhist
-                    .update(game, ctx.stack, plies, depth, eval, Eval::DRAW);
+                if eval < Eval::DRAW {
+                    ctx.tables
+                        .corrhist
+                        .update(game, ctx.stack, plies, depth, eval, Eval::DRAW);
+                }
             }
 
             if s.alpha >= s.beta {
@@ -896,9 +898,11 @@ pub fn quiescence(
         if !in_check {
             let eval = correct_eval(game, eval(ctx.nnue, game), ctx, plies);
 
-            ctx.tables
-                .corrhist
-                .update(game, ctx.stack, plies, Depth(1), eval, Eval::DRAW);
+            if eval < Eval::DRAW {
+                ctx.tables
+                    .corrhist
+                    .update(game, ctx.stack, plies, Depth(1), eval, Eval::DRAW);
+            }
         }
 
         if s.alpha >= s.beta {

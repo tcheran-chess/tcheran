@@ -542,7 +542,11 @@ pub fn negamax(
         }
     }
 
-    if !is_root && tt_entry.is_none() && depth >= iir_depth() {
+    if !is_root
+        && (is_pv || cut_node)
+        && tt_entry.as_ref().is_none_or(|entry| entry.best_move.is_none())
+        && depth >= iir_depth()
+    {
         depth -= 1;
     }
 

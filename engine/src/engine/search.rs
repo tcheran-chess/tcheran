@@ -67,7 +67,7 @@ pub fn search(
         options,
     );
 
-    let thread_result = iterative_deepening(
+    iterative_deepening(
         // Give the search its own copy of the game so we don't get one returned in a dirty state
         // when the search aborts.
         &mut game.clone(),
@@ -75,6 +75,8 @@ pub fn search(
         reporter,
     );
 
+    let best_move = ctx.root_moves.best();
+    let thread_result = SearchResult::from_move(&best_move, &ctx);
     results.set(thread_id, &thread_result);
 
     if is_main_thread {
@@ -145,8 +147,7 @@ pub fn st_search(
     )
 }
 
-pub fn iterative_deepening(game: &mut Game, ctx: &mut SearchContext<'_>, reporter: &dyn Reporter) -> SearchResult {
-    let mut result: Option<SearchResult> = None;
+pub fn iterative_deepening(game: &mut Game, ctx: &mut SearchContext<'_>, reporter: &dyn Reporter) {
     let mut score = Eval::MIN;
 
     ctx.max_depth_reached = 0;
@@ -167,18 +168,13 @@ pub fn iterative_deepening(game: &mut Game, ctx: &mut SearchContext<'_>, reporte
         }
 
         let best_move = ctx.root_moves.best();
-        let this_result = SearchResult::from_move(&best_move, ctx);
 
         ctx.update_after_search(&best_move);
 
         if !ctx.options.minimal {
-            reporter.report_search_progress(game, &this_result);
+            reporter.report_search_progress(game, &SearchResult::from_move(&best_move, ctx));
         }
-
-        result = Some(this_result);
     }
-
-    result.expect("Should always end iterative deepening with a result")
 }
 
 pub fn aspiration_search(game: &mut Game, depth: Depth, score: Eval, ctx: &mut SearchContext<'_>) -> Eval {

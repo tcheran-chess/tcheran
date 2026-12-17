@@ -33,6 +33,7 @@
 * Only little-endian systems are supported
 * The engine will now error if a 'position fen' command with an illegal position is run
 * Updated to Rust 1.100
+* Start printing upper/lower bound info for non-exact scores
 
 ## [14.0]
 

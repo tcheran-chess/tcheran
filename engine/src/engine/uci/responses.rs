@@ -11,6 +11,7 @@ use crate::{
         options::defaults,
         search,
         search::Reporter,
+        transposition_table::NodeBound,
         uci::{
             UciMove,
             options::{UciOption, UciOptionType},
@@ -60,6 +61,7 @@ pub struct InfoFields {
     pub(super) nodes: Option<u64>,
     pub(super) pv: Option<Vec<UciMove>>,
     pub(super) score: Option<InfoScore>,
+    pub(super) bound: NodeBound,
     pub(super) wdl: Option<WdlProbabilities>,
     pub(super) hashfull: Option<u64>,
     pub(super) nps: Option<u64>,
@@ -120,6 +122,7 @@ impl UciReporter {
                 nodes,
                 pv,
                 score,
+                bound,
                 wdl,
                 hashfull,
                 nps,
@@ -144,6 +147,11 @@ impl UciReporter {
                         InfoScore::Mate(turns) => {
                             print!(" score mate {turns}");
                         }
+                    }
+                    match bound {
+                        NodeBound::Upper => print!(" upperbound"),
+                        NodeBound::Lower => print!(" lowerbound"),
+                        NodeBound::Exact | NodeBound::None => {}
                     }
                 }
 
@@ -215,6 +223,7 @@ impl UciReporter {
             seldepth: Some(result.seldepth),
             score: Some(InfoScore::from(result.score, game)),
             wdl: Some(wdl::wdl(result.score, &game.board)),
+            bound: result.bound,
             pv: Some(
                 result
                     .pv
@@ -266,6 +275,13 @@ impl UciReporter {
             }
         };
 
+        let bound = match result.bound {
+            NodeBound::Upper => "≤",
+            NodeBound::Lower => "≥",
+            NodeBound::Exact | NodeBound::None => "",
+        };
+
+        let formatted_score = format!("{bound}{formatted_score}");
         print!(" {score_color}{formatted_score:>7}{RESET}");
 
         let as_percentage = |n: f64| (100.0 * n).round() as i32;

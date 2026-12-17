@@ -290,8 +290,7 @@ impl Game {
         let plies = plies as usize;
 
         let mut seen = false;
-        for (plies_back, position) in self.repetition_history().iter().rev().enumerate().skip(3).step_by(2)
-        {
+        for (plies_back, position) in self.repetition_history().iter().rev().enumerate().skip(3).step_by(2) {
             if position.hash == self.hash {
                 // If the move happened before during search, use two-fold.
                 if plies_back < plies {

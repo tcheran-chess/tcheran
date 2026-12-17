@@ -1,6 +1,6 @@
 use crate::{chess::moves::Move, engine::search::MAX_PLIES_ARRAY_SIZE, util::arrayvec::ArrayVec};
 
-#[derive(Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct PrincipalVariation(ArrayVec<Move, MAX_PLIES_ARRAY_SIZE>);
 
 impl PrincipalVariation {

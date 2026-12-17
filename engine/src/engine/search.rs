@@ -159,39 +159,17 @@ pub fn iterative_deepening(game: &mut Game, ctx: &mut SearchContext<'_>, reporte
         }
 
         ctx.root_depth = depth;
-
-        let mut pv = PrincipalVariation::new();
-        score = aspiration_search(game, depth, score, &mut pv, ctx);
+        score = aspiration_search(game, depth, score, ctx);
 
         if ctx.stopped() {
             ctx.was_hard_stopped = true;
             break;
         }
 
-        let new_best_move = *pv
-            .first()
-            .unwrap_or_else(|| panic!("No PV move at depth {} for position {}", depth, game.to_fen()));
+        let best_move = ctx.root_moves.best();
+        let this_result = SearchResult::from_move(&best_move, ctx);
 
-        let best_root_move = ctx.root_moves.get(new_best_move);
-
-        ctx.update_after_search(best_root_move, score);
-
-        let mut this_result = SearchResult {
-            id: ctx.id,
-            mv: new_best_move,
-            depth: depth.as_u8(),
-            seldepth: ctx.max_depth_reached,
-            score,
-            pv: pv.clone(),
-            stats: SearchStats::from_ctx(ctx),
-        };
-
-        // If we're in a tablebase position and search returned a score that doesn't match
-        // the tablebase score (e.g. search returns a non-win score, but we know it's a win from the
-        // tablebase) then we display the tablebase score instead.
-        if let Some(ref root_tb_info) = ctx.root_tb_info {
-            root_tb_info.correct_score(ctx, &mut this_result);
-        }
+        ctx.update_after_search(&best_move);
 
         if !ctx.options.minimal {
             reporter.report_search_progress(game, &this_result);
@@ -203,13 +181,7 @@ pub fn iterative_deepening(game: &mut Game, ctx: &mut SearchContext<'_>, reporte
     result.expect("Should always end iterative deepening with a result")
 }
 
-pub fn aspiration_search(
-    game: &mut Game,
-    depth: Depth,
-    score: Eval,
-    pv: &mut PrincipalVariation,
-    ctx: &mut SearchContext<'_>,
-) -> Eval {
+pub fn aspiration_search(game: &mut Game, depth: Depth, score: Eval, ctx: &mut SearchContext<'_>) -> Eval {
     const INCREASE_WIDTH: fn(i32) -> i32 = |width: i32| -> i32 { width + width / 2 };
 
     let mut width = aspiration_window_size();
@@ -227,7 +199,8 @@ pub fn aspiration_search(
         // but would allow dropping directly into quiescence which we don't want.
         let search_depth = (depth - reduction).max(Depth(1));
 
-        let score = negamax(game, window, search_depth, 0, false, pv, ctx);
+        let score = negamax(game, window, search_depth, 0, false, &mut PrincipalVariation::new(), ctx);
+        ctx.root_moves.sort();
 
         if ctx.stopped() {
             return Eval::MIN;
@@ -336,6 +309,10 @@ pub fn negamax(
 
         tt_pv |= tt_entry.was_pv;
         previous_best_move = tt_entry.best_move;
+    }
+
+    if is_root && ctx.root_depth > 1 {
+        previous_best_move = Some(ctx.root_moves.best().mv);
     }
 
     #[cfg(feature = "syzygy")]
@@ -780,13 +757,30 @@ pub fn negamax(
         game.undo_move();
         ctx.nnue.pop();
 
+        if ctx.stopped() {
+            return Eval::MIN;
+        }
+
         if is_root {
             let root_move = ctx.root_moves.get_mut(mv);
             root_move.nodes += ctx.nodes.get() - nodes_before;
-        }
 
-        if ctx.stopped() {
-            return Eval::MIN;
+            if moves_tried == 1 || score > s.alpha {
+                root_move.score = score;
+                root_move.bound = if score <= s.alpha {
+                    NodeBound::Upper
+                } else if score >= s.beta {
+                    NodeBound::Lower
+                } else {
+                    NodeBound::Exact
+                };
+
+                root_move.depth = ctx.root_depth;
+
+                root_move.pv.push(mv, &node_pv);
+            } else {
+                root_move.score = Eval::MIN;
+            }
         }
 
         if score > best_score {

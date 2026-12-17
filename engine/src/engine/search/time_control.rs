@@ -250,7 +250,7 @@ impl TimeStrategy {
         should_stop
     }
 
-    pub fn update_after_search(&mut self, best_move: RootMove, score: Eval, nodes_visited: u64) {
+    pub fn update_after_search(&mut self, best_move: &RootMove, nodes_visited: u64) {
         // Update best move stability
         if Some(best_move.mv) == self.last_best_move {
             self.best_move_stability += 1;
@@ -259,7 +259,7 @@ impl TimeStrategy {
         }
 
         if let Some(last_score) = self.last_score
-            && (score - last_score).abs() < Eval(score_stability_diff())
+            && (best_move.score - last_score).abs() < Eval(score_stability_diff())
         {
             self.score_stability += 1;
         } else {
@@ -267,7 +267,7 @@ impl TimeStrategy {
         }
 
         self.last_best_move = Some(best_move.mv);
-        self.last_score = Some(score);
+        self.last_score = Some(best_move.score);
 
         // Compute new scale
         let mut scale = 1.0;

@@ -1,5 +1,5 @@
 use std::{
-    cmp::Ordering,
+    cmp::{Ordering, Reverse},
     sync::{OnceLock, atomic::AtomicU64},
     time::{Duration, Instant},
 };
@@ -16,7 +16,7 @@ use crate::{
             time_control::{StopControl, TimeStrategy},
         },
         tablebases::Tablebase,
-        transposition_table::TranspositionTable,
+        transposition_table::{NodeBound, TranspositionTable},
         util::buffered_atomic_counter::BufferedAtomicU64,
     },
 };
@@ -96,9 +96,15 @@ impl ThreadData {
 #[derive(Debug, Clone, Copy)]
 pub struct RootMove {
     pub mv: Move,
+    pub pv: PrincipalVariation,
+
+    pub score: Eval,
+    pub bound: NodeBound,
 
     pub tb_score: Eval,
     pub tb_rank: i32,
+
+    pub depth: Depth,
 
     pub nodes: u64,
 }
@@ -107,9 +113,15 @@ impl RootMove {
     pub fn for_move(mv: Move) -> Self {
         Self {
             mv,
+            pv: PrincipalVariation::new(),
+
+            score: Eval::NONE,
+            bound: NodeBound::None,
 
             tb_score: Eval::NONE,
             tb_rank: 0,
+
+            depth: Depth::ZERO,
 
             nodes: 0,
         }
@@ -128,10 +140,6 @@ impl RootMoves {
         let moves = game.moves().iter().map(|mv| RootMove::for_move(*mv)).collect();
 
         Self::new(moves)
-    }
-
-    pub fn get(&self, mv: Move) -> RootMove {
-        *self.find(mv).unwrap_or_else(|| panic!("No matching root move: {mv:?}"))
     }
 
     pub fn get_mut(&mut self, mv: Move) -> &mut RootMove {
@@ -154,6 +162,15 @@ impl RootMoves {
     pub fn retain(&mut self, f: impl FnMut(&RootMove) -> bool) {
         self.0.retain(f);
     }
+
+    pub fn sort(&mut self) {
+        self.0
+            .sort_by_key(|root_move| Reverse(root_move.pv.first().map_or(Eval::NONE, |_| root_move.score)));
+    }
+
+    pub fn best(&self) -> RootMove {
+        self.0[0]
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -162,15 +179,15 @@ pub struct RootTbInfo {
 }
 
 impl RootTbInfo {
-    pub fn correct_score(&self, ctx: &SearchContext<'_>, result: &mut SearchResult) {
-        let root_mv = ctx.root_moves.get(result.mv);
-
+    pub fn correct_score(&self, root_mv: &RootMove, result: &mut SearchResult) {
         if !result.score.is_win() && root_mv.tb_score.is_win() {
             result.score = Eval::tb_mate_in(0);
+            result.bound = NodeBound::Exact;
         }
 
         if !result.score.is_loss() && root_mv.tb_score.is_loss() {
             result.score = Eval::tb_mated_in(0);
+            result.bound = NodeBound::Exact;
         }
     }
 }
@@ -251,9 +268,8 @@ impl SearchContext<'_> {
         self.time_control.stopped(self.nodes.get(), self.root_depth)
     }
 
-    pub fn update_after_search(&mut self, best_move: RootMove, score: Eval) {
-        self.time_control
-            .update_after_search(best_move, score, self.nodes.get());
+    pub fn update_after_search(&mut self, best_move: &RootMove) {
+        self.time_control.update_after_search(best_move, self.nodes.get());
     }
 }
 
@@ -335,10 +351,35 @@ pub struct SearchResult {
     pub id: usize,
     pub mv: Move,
     pub score: Eval,
+    pub bound: NodeBound,
     pub depth: u8,
     pub seldepth: u8,
     pub pv: PrincipalVariation,
     pub stats: SearchStats,
+}
+
+impl SearchResult {
+    pub fn from_move(mv: &RootMove, ctx: &SearchContext<'_>) -> Self {
+        let mut result = Self {
+            id: ctx.id,
+            mv: mv.mv,
+            depth: mv.depth.as_u8(),
+            seldepth: ctx.max_depth_reached,
+            score: mv.score,
+            bound: mv.bound,
+            pv: mv.pv,
+            stats: SearchStats::from_ctx(ctx),
+        };
+
+        // If we're in a tablebase position and search returned a score that doesn't match
+        // the tablebase score (e.g. search returns a non-win score, but we know it's a win from the
+        // tablebase) then we display the tablebase score instead.
+        if let Some(ref root_tb_info) = ctx.root_tb_info {
+            root_tb_info.correct_score(mv, &mut result);
+        }
+
+        result
+    }
 }
 
 #[derive(Clone)]

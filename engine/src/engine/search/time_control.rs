@@ -12,7 +12,7 @@ use crate::{
         eval::Eval,
         options::EngineOptions,
         params::*,
-        search::{TimeControl, types::Depth},
+        search::{RootMove, TimeControl, types::Depth},
     },
     util::monitor::Monitor,
 };
@@ -29,7 +29,6 @@ pub struct TimeStrategy {
     last_score: Option<Eval>,
     best_move_stability: usize,
     score_stability: usize,
-    nodes_used: [[u64; Square::N]; Square::N],
     scale: f32,
 
     next_check_at: u64,
@@ -182,7 +181,6 @@ impl TimeStrategy {
             last_score: None,
             best_move_stability: 0,
             score_stability: 0,
-            nodes_used: [[0; Square::N]; Square::N],
             scale: 1.0,
 
             next_check_at,
@@ -252,13 +250,9 @@ impl TimeStrategy {
         should_stop
     }
 
-    pub fn update_nodes_used(&mut self, mv: Move, nodes_used: u64) {
-        self.nodes_used[mv.from()][mv.to()] += nodes_used;
-    }
-
-    pub fn update_after_search(&mut self, best_move: Move, score: Eval, nodes_visited: u64) {
+    pub fn update_after_search(&mut self, best_move: RootMove, score: Eval, nodes_visited: u64) {
         // Update best move stability
-        if Some(best_move) == self.last_best_move {
+        if Some(best_move.mv) == self.last_best_move {
             self.best_move_stability += 1;
         } else {
             self.best_move_stability = 0;
@@ -272,7 +266,7 @@ impl TimeStrategy {
             self.score_stability = 0;
         }
 
-        self.last_best_move = Some(best_move);
+        self.last_best_move = Some(best_move.mv);
         self.last_score = Some(score);
 
         // Compute new scale
@@ -290,8 +284,7 @@ impl TimeStrategy {
         };
 
         let node_scale_adjustment = {
-            let nodes_for_best_move = self.nodes_used[best_move.from()][best_move.to()];
-            let fraction_used_for_best_move = nodes_for_best_move as f32 / nodes_visited as f32;
+            let fraction_used_for_best_move = best_move.nodes as f32 / nodes_visited as f32;
 
             (self.params.node_tm_base - (fraction_used_for_best_move * self.params.node_tm_multiplier))
                 .max(self.params.node_tm_min)

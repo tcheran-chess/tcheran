@@ -100,6 +100,8 @@ pub struct RootMove {
 
     pub tb_score: Eval,
     pub tb_rank: i32,
+
+    pub nodes: u64,
 }
 
 impl RootMove {
@@ -109,6 +111,8 @@ impl RootMove {
 
             tb_score: Eval::NONE,
             tb_rank: 0,
+
+            nodes: 0,
         }
     }
 }
@@ -127,12 +131,25 @@ impl RootMoves {
         Self::new(moves)
     }
 
-    fn find_mv(&self, mv: Move) -> Option<&RootMove> {
+    pub fn get(&self, mv: Move) -> RootMove {
+        *self.find(mv).unwrap_or_else(|| panic!("No matching root move: {mv:?}"))
+    }
+
+    pub fn get_mut(&mut self, mv: Move) -> &mut RootMove {
+        self.find_mut(mv)
+            .unwrap_or_else(|| panic!("No matching root move: {mv:?}"))
+    }
+
+    fn find(&self, mv: Move) -> Option<&RootMove> {
         self.0.into_iter().find(|m| m.mv == mv)
     }
 
+    fn find_mut(&mut self, mv: Move) -> Option<&mut RootMove> {
+        self.0.iter_mut().find(|m| m.mv == mv)
+    }
+
     pub fn has_move(&self, mv: Move) -> bool {
-        self.find_mv(mv).is_some()
+        self.find(mv).is_some()
     }
 
     pub fn retain(&mut self, f: impl FnMut(&RootMove) -> bool) {
@@ -147,9 +164,7 @@ pub struct RootTbInfo {
 
 impl RootTbInfo {
     pub fn correct_score(&self, ctx: &SearchContext<'_>, result: &mut SearchResult) {
-        let root_mv = ctx.root_moves.find_mv(result.mv).unwrap_or_else(|| {
-            panic!("move {:?} returned from search did not have an equivalent root move", result.mv)
-        });
+        let root_mv = ctx.root_moves.get(result.mv);
 
         if !result.score.is_win() && root_mv.tb_score.is_win() {
             result.score = Eval::tb_mate_in(0);
@@ -171,7 +186,7 @@ pub struct SearchContext<'s> {
     pub nnue: &'s mut NNUE,
     pub stack: &'s mut SearchStack,
 
-    pub root_moves: &'s RootMoves,
+    pub root_moves: RootMoves,
     pub root_tb_info: Option<RootTbInfo>,
 
     time_control: TimeStrategy,
@@ -197,7 +212,7 @@ impl<'s> SearchContext<'s> {
         tables: &'s mut Tables,
         search_stack: &'s mut SearchStack,
         nnue: &'s mut NNUE,
-        root_moves: &'s RootMoves,
+        root_moves: RootMoves,
         root_tb_info: Option<RootTbInfo>,
         time_control: TimeControl,
         stop_control: StopControl,
@@ -237,11 +252,7 @@ impl SearchContext<'_> {
         self.time_control.stopped(self.nodes.get(), self.root_depth)
     }
 
-    pub fn update_nodes_used(&mut self, mv: Move, nodes: u64) {
-        self.time_control.update_nodes_used(mv, nodes);
-    }
-
-    pub fn update_after_search(&mut self, best_move: Move, score: Eval) {
+    pub fn update_after_search(&mut self, best_move: RootMove, score: Eval) {
         self.time_control
             .update_after_search(best_move, score, self.nodes.get());
     }

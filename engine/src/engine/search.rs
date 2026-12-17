@@ -38,7 +38,7 @@ pub fn search(
     game: &Game,
     persistent_state: &PersistentState,
     thread_data: &mut ThreadData,
-    root_moves: &RootMoves,
+    root_moves: RootMoves,
     root_tb_info: Option<RootTbInfo>,
     results: &SearchResults,
     time_control: TimeControl,
@@ -135,7 +135,7 @@ pub fn st_search(
         game,
         persistent_state,
         thread_data,
-        &RootMoves::default_for(game),
+        RootMoves::default_for(game),
         None,
         &SearchResults::new(1),
         time_control,
@@ -172,7 +172,9 @@ pub fn iterative_deepening(game: &mut Game, ctx: &mut SearchContext<'_>, reporte
             .first()
             .unwrap_or_else(|| panic!("No PV move at depth {} for position {}", depth, game.to_fen()));
 
-        ctx.update_after_search(new_best_move, score);
+        let best_root_move = ctx.root_moves.get(new_best_move);
+
+        ctx.update_after_search(best_root_move, score);
 
         let mut this_result = SearchResult {
             id: ctx.id,
@@ -779,8 +781,8 @@ pub fn negamax(
         ctx.nnue.pop();
 
         if is_root {
-            let nodes_for_this_move = ctx.nodes.get() - nodes_before;
-            ctx.update_nodes_used(mv, nodes_for_this_move);
+            let root_move = ctx.root_moves.get_mut(mv);
+            root_move.nodes += ctx.nodes.get() - nodes_before;
         }
 
         if ctx.stopped() {

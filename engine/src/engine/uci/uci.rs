@@ -715,7 +715,7 @@ fn worker_thread_loop(rx: &Receiver<ThreadCommand>, id: usize) {
                     &game,
                     &persistent_state,
                     &mut thread_data,
-                    &root_moves,
+                    root_moves,
                     root_tb_info,
                     &results,
                     time_control,

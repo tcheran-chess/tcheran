@@ -141,12 +141,10 @@ fn to_root_move(game: &Game, tb: &bindings::TbRootMove) -> RootMove {
         _ => None,
     };
 
-    RootMove {
-        mv: game.moves().expect_matching_with_promotion(from, to, promotion),
-
-        tb_score: to_eval(tb.tbScore),
-        tb_rank: tb.tbRank,
-    }
+    let mut root_move = RootMove::for_move(game.moves().expect_matching_with_promotion(from, to, promotion));
+    root_move.tb_score = to_eval(tb.tbScore);
+    root_move.tb_rank = tb.tbRank;
+    root_move
 }
 
 fn to_eval(tb_score: i32) -> Eval {

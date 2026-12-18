@@ -89,6 +89,11 @@ pub fn search(
 
         let mut result = best_result(results);
 
+        // Log if thread voting changed the move for debugging purposes
+        if result.mv != thread_result.mv {
+            reporter.generic_report(&format!("thread voting changed result from {thread_result:?} to {result:?}"));
+        }
+
         let send_final_info =
              // We picked a different thread, so we want to report *that* thread's info
              result.id != thread_id

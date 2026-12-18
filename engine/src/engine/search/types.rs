@@ -382,6 +382,12 @@ impl SearchResult {
     }
 }
 
+impl std::fmt::Debug for SearchResult {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "[mv={:?}, score={:?}, depth={}]", self.mv, self.score.0, self.depth)
+    }
+}
+
 #[derive(Clone)]
 pub struct SearchStats {
     pub time: Duration,

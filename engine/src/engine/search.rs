@@ -583,6 +583,7 @@ pub fn negamax(
                 && entry.bound != NodeBound::Upper
                 && entry.depth >= depth - singular_extension_entry_depth_delta()
                 && !entry.score.is_decisive()
+                && entry.best_move.is_some_and(|mv| game.is_legal(mv))
         })
         .and_then(|entry| entry.best_move);
 

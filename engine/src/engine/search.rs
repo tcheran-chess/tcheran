@@ -121,35 +121,38 @@ pub fn search(
 
 fn best_result(results: &SearchResults) -> SearchResult {
     let results = results.get();
+    let mut best = &results[0];
 
     if results.len() == 1 {
-        return results[0].clone();
+        return best.clone();
     }
 
-    // If any threads found mate, pick the best
-    if let Some(win) = results.iter().filter(|r| r.score.is_win()).max_by_key(|r| r.score) {
-        return win.clone();
-    }
-
-    let candidates = || results.iter().filter(|r| !r.score.is_loss());
-
-    // If all threads found that we're mated, pick the least bad
-    let Some(worst_score) = candidates().map(|r| r.score).min() else {
-        return results.into_iter().max_by_key(|r| r.score).unwrap();
-    };
+    let non_decisive_results = || results.iter().filter(|r| !r.score.is_decisive());
+    let worst_score = non_decisive_results().map(|r| r.score).min().unwrap_or(Eval::NONE);
 
     let thread_value =
         |r: &SearchResult| -> i64 { i64::from(r.score.0 - worst_score.0 + thread_vote_offset()) * i64::from(r.depth) };
 
-    let mut votes: HashMap<Move, i64> = HashMap::new();
-    for thread_result in candidates() {
-        *votes.entry(thread_result.mv).or_insert(0) += thread_value(thread_result);
+    let mut votes = HashMap::<Move, i64>::new();
+    for result in non_decisive_results() {
+        *votes.entry(result.mv).or_insert(0) += thread_value(result);
     }
 
-    candidates()
-        .max_by_key(|r| votes[&r.mv])
-        .expect("Should have a best result")
-        .clone()
+    let is_better_result = |candidate: &SearchResult, current: &SearchResult| {
+        if candidate.score.is_decisive() || current.score.is_decisive() {
+            return candidate.score >= current.score;
+        }
+
+        votes[&candidate.mv] >= votes[&current.mv]
+    };
+
+    for result in &results[1..] {
+        if is_better_result(result, best) {
+            best = result;
+        }
+    }
+
+    best.clone()
 }
 
 // Simple single-threaded search used by utilities like bench, tests and datagen

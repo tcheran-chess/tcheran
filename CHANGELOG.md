@@ -22,6 +22,7 @@
 * Stop at null moves when looking for repetitions (1.86 +- 3.21)
 * Fix en-passant occupancy in SEE (0.59 +- 2.40)
 * Decisive scores are no longer returned when doing TT cutoffs in qsearch (0.56 +- 2.46)
+* Deal with decisive scores in thread voting (-0.00 +- 4.43)
 * Use a linear formula for best move stability (-0.22 +- 2.04)
 * Track more information in RootMove and get best move from RootMoves (-0.38 +- 1.59)
 * Introduce root moves array

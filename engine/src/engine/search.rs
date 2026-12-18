@@ -583,12 +583,12 @@ pub fn negamax(
                 && entry.bound != NodeBound::Upper
                 && entry.depth >= depth - singular_extension_entry_depth_delta()
                 && !entry.score.is_decisive()
+                && entry.best_move.is_some_and(|mv| game.is_legal(mv))
         })
         .and_then(|entry| entry.best_move);
 
     if let Some(mv) = singular_extension_candidate {
         let tt_score = tt_entry.as_ref().unwrap().score;
-
         let se_beta = tt_score - depth * singular_extension_margin();
         let se_depth = (depth - 1) / 2u8;
 

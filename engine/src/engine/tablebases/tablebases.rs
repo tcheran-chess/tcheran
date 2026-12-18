@@ -1,13 +1,12 @@
-use std::{cmp::Reverse, collections::HashSet};
+use std::collections::HashSet;
 
 use crate::{
-    chess::{MAX_LEGAL_MOVES, prelude::*},
+    chess::prelude::*,
     engine::{
         eval::Eval,
         search::{RootMoves, RootTbInfo},
         tablebases::fathom,
     },
-    util::arrayvec::ArrayVec,
 };
 
 #[derive(Clone)]
@@ -73,18 +72,15 @@ impl Tablebase {
 
         let has_repeated_position = Self::has_repeated_position(game);
 
-        let (root_moves, dtz_found) = fathom::tb_probe_root_dtz(game, has_repeated_position)
+        let (mut root_moves, dtz_found) = fathom::tb_probe_root_dtz(game, has_repeated_position)
             .map(|moves| (moves, true))
             .or_else(|| fathom::tb_probe_root_wdl(game).map(|moves| (moves, false)))?;
 
-        let mut root_moves_vec: Vec<_> = root_moves
-            .into_iter()
-            .filter(|m| allowed_moves.has_move(m.mv))
-            .collect();
+        root_moves.retain(|m| allowed_moves.has_move(m.mv));
 
         // If moves immediately draw, set their rank to 0.
         let mut g = game.clone();
-        for m in &mut root_moves_vec {
+        for m in &mut root_moves {
             g.make_move(m.mv);
 
             if g.is_repeated_position(0) {
@@ -95,16 +91,10 @@ impl Tablebase {
             g.undo_move();
         }
 
-        root_moves_vec.sort_by_key(|m| Reverse(m.tb_rank));
+        let best_rank = root_moves.iter().map(|m| m.tb_rank).max()?;
+        root_moves.retain(|m| m.tb_rank == best_rank);
 
-        let best_rank = root_moves_vec.first()?.tb_rank;
-
-        let root_moves: ArrayVec<_, { MAX_LEGAL_MOVES }> = root_moves_vec
-            .into_iter()
-            .take_while(|mv| mv.tb_rank == best_rank)
-            .collect();
-
-        let probe_wdl = !dtz_found && root_moves.get(0).tb_score.is_win();
+        let probe_wdl = !dtz_found && root_moves[0].tb_score.is_win();
 
         Some((RootMoves::new(root_moves), RootTbInfo { probe_wdl }))
     }

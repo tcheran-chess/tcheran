@@ -5,7 +5,7 @@ use std::{
 };
 
 use crate::{
-    chess::{MAX_LEGAL_MOVES, prelude::*},
+    chess::prelude::*,
     engine::{
         eval::{Eval, nnue::NNUE},
         options::EngineOptions,
@@ -19,7 +19,6 @@ use crate::{
         transposition_table::TranspositionTable,
         util::buffered_atomic_counter::BufferedAtomicU64,
     },
-    util::arrayvec::ArrayVec,
 };
 
 pub struct PersistentState {
@@ -118,10 +117,10 @@ impl RootMove {
 }
 
 #[derive(Debug, Clone)]
-pub struct RootMoves(ArrayVec<RootMove, MAX_LEGAL_MOVES>);
+pub struct RootMoves(Vec<RootMove>);
 
 impl RootMoves {
-    pub fn new(moves: ArrayVec<RootMove, MAX_LEGAL_MOVES>) -> Self {
+    pub fn new(moves: Vec<RootMove>) -> Self {
         Self(moves)
     }
 
@@ -141,7 +140,7 @@ impl RootMoves {
     }
 
     fn find(&self, mv: Move) -> Option<&RootMove> {
-        self.0.into_iter().find(|m| m.mv == mv)
+        self.0.iter().find(|m| m.mv == mv)
     }
 
     fn find_mut(&mut self, mv: Move) -> Option<&mut RootMove> {

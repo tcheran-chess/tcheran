@@ -1,9 +1,19 @@
 macro_rules! parameters {
     (
         $(
-            $name:ident: $ty:ty = $default:literal [$min:literal..$max:literal];
+            $name:ident: $ty:ty = $default:literal [$min:literal..$max:literal] $(c_end = $c_end:literal)?;
         )*
     ) => {
+        #[cfg(feature = "spsa")]
+        pub fn spsa_c_end(name: &str, min: i32, max: i32) -> f64 {
+            match name {
+                $(
+                    $(stringify!($name) => $c_end,)?
+                )*
+                _ => (f64::from(max) - f64::from(min)) / 20.0,
+            }
+        }
+
         #[cfg(not(feature = "spsa"))]
         mod default_params {
             $(

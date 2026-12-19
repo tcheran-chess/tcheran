@@ -1,7 +1,7 @@
 export RUSTFLAGS := -Ctarget-cpu=native
 
 EXE = tcheran
-SPSA = false
+SPSA = true
 DATAGEN = false
 
 ifeq ($(OS),Windows_NT)

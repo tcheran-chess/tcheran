@@ -11,7 +11,7 @@ pub fn print_spsa_input() {
                 max,
                 set_fn: _,
             } => {
-                let c_end = (max as f64 - min as f64) / 20.0;
+                let c_end = crate::engine::params::spsa_c_end(name, min, max);
                 let r_end = 0.002 / (c_end.min(0.5) / 0.5);
 
                 println!("{name}, int, {default}, {min}, {max}, {c_end:.2}, {r_end}");

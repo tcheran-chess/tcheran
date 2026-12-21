@@ -666,6 +666,7 @@ pub fn negamax(
             && lmr_depth <= futility_prune_depth()
             && eval + futility_prune_base_value() + lmr_depth * futility_prune_depth_multiplier() <= s.alpha
             && !best_score.is_loss()
+            && !game.is_direct_check(mv)
         {
             moves.skip_quiets();
             continue;

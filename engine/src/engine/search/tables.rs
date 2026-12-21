@@ -217,37 +217,14 @@ impl ContHistTable {
             .sum::<i32>()
     }
 
-    fn update_for_move(
-        &mut self,
-        previous_piece_moved: Piece,
-        previous_moved_to: Square,
-        moved: Piece,
-        moved_to: Square,
-        total: i32,
-        bonus: i32,
-    ) {
-        self.0[previous_piece_moved][previous_moved_to][moved][moved_to].update_with_base(total, bonus);
-    }
-
-    fn update_ply(
-        &mut self,
-        game: &Game,
-        previous_piece_moved: Piece,
-        previous_move: Move,
-        mv: Move,
-        depth: Depth,
-        quiets_tried: &MoveList,
-        total: i32,
-    ) {
-        let bonus = continuation_history_bonus(depth);
-        let malus = continuation_history_malus(depth);
-
+    fn update_for_move(&mut self, game: &Game, stack: &SearchStack, plies: u8, mv: Move, bonus: i32) {
+        let total = self.get(game, stack, plies, mv);
         let moved = game.board.piece_guaranteed_at(mv.from());
-        self.update_for_move(previous_piece_moved, previous_move.to(), moved, mv.to(), total, bonus);
 
-        for quiet_tried in quiets_tried {
-            let try_moved = game.board.piece_guaranteed_at(quiet_tried.from());
-            self.update_for_move(previous_piece_moved, previous_move.to(), try_moved, quiet_tried.to(), total, malus);
+        for i in Self::PLIES {
+            if let Some((prev_move, prev_moved)) = stack.get_prev(plies, i).and_then(|s| s.mv) {
+                self.0[prev_moved][prev_move.to()][moved][mv.to()].update_with_base(total, bonus);
+            }
         }
     }
 
@@ -260,14 +237,13 @@ impl ContHistTable {
         depth: Depth,
         quiets_tried: &MoveList,
     ) {
-        let total = self.get(game, stack, plies, mv);
+        let bonus = continuation_history_bonus(depth);
+        let malus = continuation_history_malus(depth);
 
-        for i in Self::PLIES {
-            if let Some(last_ply) = stack.get_prev(plies, i)
-                && let Some((last_move, last_moved)) = last_ply.mv
-            {
-                self.update_ply(game, last_moved, last_move, mv, depth, quiets_tried, total);
-            }
+        self.update_for_move(game, stack, plies, mv, bonus);
+
+        for &quiet in quiets_tried {
+            self.update_for_move(game, stack, plies, quiet, malus);
         }
     }
 }

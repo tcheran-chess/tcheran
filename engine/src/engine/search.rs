@@ -699,8 +699,7 @@ pub fn negamax(
             }
         }
 
-        let lmp_moves =
-            (lmp_move_threshold() as usize + (lmr_depth.idx() * lmr_depth.idx())) / (1 + usize::from(!improving));
+        let lmp_moves = (lmp_move_threshold() as usize + (depth.idx() * depth.idx())) / (1 + usize::from(!improving));
 
         if lmr_depth <= lmp_depth()
             && !is_root

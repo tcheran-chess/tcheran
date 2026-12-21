@@ -94,18 +94,10 @@ fn acceptable_starting_position(
     }
 }
 
-pub fn generate_random_starting_positions(n: u64, seed: u64, _book: String, dfrc: bool) -> Vec<Game> {
+pub fn generate_random_starting_positions(n: u64, seed: u64, _book: String, dfrc: bool) -> impl Iterator<Item = Game> {
     let mut rand = StdRng::seed_from_u64(seed);
-
-    let mut games = Vec::new();
-
     let mut state = PersistentState::new(16);
     let mut td = ThreadData::new(0);
 
-    for _ in 0..n {
-        let game = acceptable_starting_position(&mut rand, dfrc, &mut state, &mut td);
-        games.push(game);
-    }
-
-    games
+    (0..n).map(move |_| acceptable_starting_position(&mut rand, dfrc, &mut state, &mut td))
 }

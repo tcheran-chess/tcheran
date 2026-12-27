@@ -62,6 +62,14 @@ pub fn see(game: &Game, mv: Move, threshold: i32) -> bool {
         None => moved_piece.kind,
     };
 
+    if score < 0 {
+        return false;
+    }
+
+    if score >= see_value(victim) {
+        return true;
+    }
+
     let mut occupied = board.occupancy();
     occupied.unset(from);
     occupied.set(to);

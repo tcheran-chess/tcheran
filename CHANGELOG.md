@@ -28,6 +28,7 @@
 * Use a linear formula for best move stability (-0.22 +- 2.04)
 * Track more information in RootMove and get best move from RootMoves (-0.38 +- 1.59)
 * Introduce root moves array
+* Generate all pawn threats at once (5.60 +- 4.63 VSTC)
 
 #### Misc
 

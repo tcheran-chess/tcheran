@@ -440,9 +440,8 @@ impl Game {
         let our_king = self.board.king(us);
         let blockers = self.board.occupancy() & !our_king;
 
-        for pawn in self.board.pawns(them) {
-            threats |= pawn_attacks(pawn, them);
-        }
+        let advanced = self.board.pawns(them).forward(them);
+        threats |= advanced.west() | advanced.east();
 
         for knight in self.board.knights(them) {
             threats |= knight_attacks(knight);

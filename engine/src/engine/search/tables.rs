@@ -37,6 +37,7 @@ pub fn lmr_reduction(depth: Depth, move_count: usize, is_quiet: bool) -> u8 {
     unsafe { LMR_TABLE[depth.idx().min(MAX_PLIES_ARRAY_SIZE - 1)][move_count.min(63)][usize::from(is_quiet)] }
 }
 
+#[derive(Clone, Copy)]
 pub struct HistoryEntry<const MAX: i16>(i16);
 
 impl<const MAX: i16> HistoryEntry<MAX> {
@@ -176,7 +177,18 @@ impl TacticalHistoryTable {
     }
 }
 
-pub struct ContHistTable(PieceTo<PieceTo<HistoryEntry<{ Self::MAX }>>>);
+type ContHistRow = PieceTo<HistoryEntry<{ ContHistTable::MAX }>>;
+
+pub struct ContHistTable(PieceTo<ContHistRow>);
+
+pub struct ContHistRows<'a>([&'a ContHistRow; ContHistTable::PLIES.len()]);
+
+impl ContHistRows<'_> {
+    pub fn get(&self, game: &Game, mv: Move) -> i32 {
+        let moved = game.board.piece_guaranteed_at(mv.from());
+        self.0.iter().map(|row| row[moved][mv.to()].get()).sum()
+    }
+}
 
 pub fn continuation_history_bonus(depth: Depth) -> i32 {
     min(
@@ -200,21 +212,17 @@ impl ContHistTable {
         unsafe { Box::new_zeroed().assume_init() }
     }
 
-    fn get_ply(&self, game: &Game, previous_piece_moved: Piece, previous_moved_to: Square, mv: Move) -> i32 {
-        let moved = game.board.piece_guaranteed_at(mv.from());
-        self.0[previous_piece_moved][previous_moved_to][moved][mv.to()].get()
+    pub fn rows(&self, stack: &SearchStack, plies: u8) -> ContHistRows<'_> {
+        static EMPTY: ContHistRow = [[HistoryEntry(0); Square::N]; Piece::N];
+
+        ContHistRows(Self::PLIES.map(|i| match stack.get_prev(plies, i).and_then(|s| s.mv) {
+            Some((mv, piece)) => &self.0[piece][mv.to()],
+            None => &EMPTY,
+        }))
     }
 
     pub fn get(&self, game: &Game, stack: &SearchStack, plies: u8, mv: Move) -> i32 {
-        Self::PLIES
-            .into_iter()
-            .map(|i| {
-                stack
-                    .get_prev(plies, i)
-                    .and_then(|s| s.mv)
-                    .map_or(0, |(prev_move, prev_moved)| self.get_ply(game, prev_moved, prev_move.to(), mv))
-            })
-            .sum::<i32>()
+        self.rows(stack, plies).get(game, mv)
     }
 
     fn update_for_move(

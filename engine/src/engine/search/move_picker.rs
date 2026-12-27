@@ -5,7 +5,10 @@ use crate::{
     },
     engine::{
         params::*,
-        search::{SearchStack, tables::Tables},
+        search::{
+            SearchStack,
+            tables::{ContHistRows, Tables},
+        },
         see::{see, see_value},
     },
     util::arrayvec::ArrayVec,
@@ -17,7 +20,6 @@ pub enum GenStage {
     GenTacticals,
     GoodTacticals,
     GenQuiets,
-    ScoreQuiets,
     Quiets,
     BadTacticals,
     Done,
@@ -98,26 +100,19 @@ impl MovePicker {
         }
 
         if self.stage == GenQuiets {
-            self.stage = ScoreQuiets;
+            self.stage = Quiets;
 
             if !self.skip_quiets {
+                let conthist = tables.conthist.rows(stack, plies);
+
                 generate_quiets(game, &mut |mv| {
                     if Some(mv) == self.previous_best_move {
                         return;
                     }
 
-                    self.moves.push(MoveEntry { mv, score: 0 });
+                    let score = score_quiet(game, mv, tables, &conthist);
+                    self.moves.push(MoveEntry { mv, score });
                 });
-            }
-        }
-
-        if self.stage == ScoreQuiets {
-            self.stage = Quiets;
-
-            if !self.skip_quiets {
-                for entry in &mut self.moves {
-                    entry.score = score_quiet(game, entry.mv, tables, stack, plies);
-                }
             }
         }
 
@@ -183,9 +178,9 @@ pub fn score_tactical(game: &Game, mv: Move, tables: &Tables) -> i32 {
     score
 }
 
-pub fn score_quiet(game: &Game, mv: Move, tables: &Tables, stack: &SearchStack, plies: u8) -> i32 {
+fn score_quiet(game: &Game, mv: Move, tables: &Tables, conthist: &ContHistRows<'_>) -> i32 {
     tables.quiet_history.get(game, mv)
-        + tables.conthist.get(game, stack, plies, mv)
+        + conthist.get(game, mv)
         + movepick_direct_check_weight() * i32::from(game.is_direct_check(mv))
 }
 

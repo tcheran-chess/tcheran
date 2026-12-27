@@ -11,6 +11,7 @@
 * Add a margin to null move pruning (3.75 +- 2.84)
 * Stop doing recursive null move pruning (3.52 +- 2.74)
 * Shrink threat index tables and remove branching in threat_feature_index (2.28 +- 1.85)
+* Various threat accumulator speedups (8.41 +- 4.83 VSTC)
 
 #### Non-regression
 

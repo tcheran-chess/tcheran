@@ -1,7 +1,7 @@
 use crate::{
     chess::{
         MoveObserver,
-        moves::{Move, attacks, bishop_attacks, king_attacks, knight_attacks, pawn_attacks, rook_attacks},
+        moves::{Move, attacks, bishop_attacks, knight_attacks, pawn_attacks, rook_attacks},
         prelude::*,
         rays::ray_skewering,
     },
@@ -94,7 +94,7 @@ impl ThreatsStackEntry {
 
         for from in board.occupancy() & !board.all_kings() {
             let piece = board.piece_guaranteed_at(from);
-            let attacked = attacks(piece, from, occupied) & occupied;
+            let attacked = attacks(piece, from, occupied) & occupied & !board.all_kings();
 
             for to in attacked {
                 let threatened = board.piece_guaranteed_at(to);
@@ -143,29 +143,39 @@ impl ThreatsStackEntry {
         let occupancy = board.occupancy();
         let feat_from = (piece, sq);
 
+        let bishop_attacks = bishop_attacks(sq, occupancy);
+        let rook_attacks = rook_attacks(sq, occupancy);
+        let slider_attacks = bishop_attacks | rook_attacks;
+        let targets = occupancy & !board.all_kings();
+
         // Outgoing threats
-        let threatened = attacks(piece, sq, occupancy) & occupancy;
+        let threatened = match piece.kind {
+            Pawn => pawn_attacks(sq, piece.player) & !board.all_diagonal_sliders(),
+            Knight => knight_attacks(sq),
+            Bishop => bishop_attacks & !board.all_queens(),
+            Rook => rook_attacks & !board.all_queens(),
+            Queen => slider_attacks,
+            King => Bitboard::EMPTY,
+        } & targets;
+
         for to in threatened {
             let threatened_piece = board.piece_guaranteed_at(to);
             features.push((feat_from, (threatened_piece, to), add));
         }
 
         // Incoming slider threats
-        let bishop_attacks = bishop_attacks(sq, occupancy);
-        let rook_attacks = rook_attacks(sq, occupancy);
-        let slider_attacks = bishop_attacks | rook_attacks;
-
-        let slider_threats = ((board.all_diagonal_sliders() & bishop_attacks)
-            | (board.all_orthogonal_sliders() & rook_attacks))
-            & occupancy;
+        let slider_threats =
+            (board.all_diagonal_sliders() & bishop_attacks) | (board.all_orthogonal_sliders() & rook_attacks);
 
         for slider_threat_sq in slider_threats {
             let slider_threat_piece = board.piece_guaranteed_at(slider_threat_sq);
 
-            features.push(((slider_threat_piece, slider_threat_sq), feat_from, add));
+            if piece.kind != King && (piece.kind != Queen || slider_threat_piece.kind == Queen) {
+                features.push(((slider_threat_piece, slider_threat_sq), feat_from, add));
+            }
 
             let on_revealed_ray =
-                ray_skewering(slider_threat_sq, sq).without(slider_threat_sq) & occupancy & slider_attacks;
+                ray_skewering(slider_threat_sq, sq).without(slider_threat_sq) & targets & slider_attacks;
             let revealed_threat_sq = on_revealed_ray.into_iter().next();
 
             if let Some(revealed_threat_sq) = revealed_threat_sq {
@@ -179,13 +189,18 @@ impl ThreatsStackEntry {
         }
 
         // Incoming non-slider threats
-        let non_slider_threats = {
+        if piece.kind == King {
+            return;
+        }
+
+        let knight_attacks = knight_attacks(sq) & board.all_knights();
+        let non_slider_threats = if matches!(piece.kind, Bishop | Queen) {
+            knight_attacks
+        } else {
             let white_pawn_attacks = pawn_attacks(sq, White) & board.pawns(Black);
             let black_pawn_attacks = pawn_attacks(sq, Black) & board.pawns(White);
-            let knight_attacks = knight_attacks(sq) & board.all_knights();
-            let king_attacks = king_attacks(sq) & board.all_kings();
 
-            (white_pawn_attacks | black_pawn_attacks | knight_attacks | king_attacks) & occupancy
+            white_pawn_attacks | black_pawn_attacks | knight_attacks
         };
 
         for non_slider_threat_sq in non_slider_threats {

@@ -10,6 +10,7 @@ use crate::{
         features::psqt::index::psqt_feature_index,
         network::L1,
         nnue::{NETWORK, input_bucket},
+        simd,
     },
     util::arrayvec::ArrayVec,
 };
@@ -75,6 +76,9 @@ impl MoveObserver for PsqtStackEntry {
     }
 }
 
+const REGISTERS: usize = if cfg!(target_feature = "avx512bw") { 16 } else { 8 };
+const TILE: usize = REGISTERS * simd::I16_LANES;
+
 impl PsqtStackEntry {
     pub fn refs(&self, game: &Game) -> (&Accumulator, &Accumulator) {
         (&self.accumulators[game.player], &self.accumulators[!game.player])
@@ -86,6 +90,8 @@ impl PsqtStackEntry {
     }
 
     pub(in crate::engine::eval::nnue) fn refresh(&mut self, board: &Board, pov: Player, cache: &mut AccumulatorCache) {
+        use simd::*;
+
         let king = board.king_square(pov);
         let cache_entry = cache.get(pov, king);
 
@@ -114,17 +120,41 @@ impl PsqtStackEntry {
 
         let bucket = input_bucket(king, pov);
 
-        for add in &adds {
-            Self::add1(&mut cache_entry.value, bucket, *add);
-        }
+        let weights = &NETWORK.l0_psqt_weights[bucket];
+        let cached = &mut cache_entry.value.0;
+        let current = &mut self.accumulators[pov].0;
 
-        for sub in &subs {
-            Self::sub1(&mut cache_entry.value, bucket, *sub);
+        unsafe {
+            for base in (0..L1).step_by(TILE) {
+                let mut regs = [zero_i16s(); REGISTERS];
+
+                for (i, reg) in regs.iter_mut().enumerate() {
+                    *reg = load_i16s(cached.as_ptr().add(base + i * I16_LANES));
+                }
+
+                for &add in &adds {
+                    let row = weights[add].as_ptr().add(base);
+                    for (i, reg) in regs.iter_mut().enumerate() {
+                        *reg = add_i16s(*reg, load_i16s(row.add(i * I16_LANES)));
+                    }
+                }
+
+                for &sub in &subs {
+                    let row = weights[sub].as_ptr().add(base);
+                    for (i, reg) in regs.iter_mut().enumerate() {
+                        *reg = sub_i16s(*reg, load_i16s(row.add(i * I16_LANES)));
+                    }
+                }
+
+                for (i, reg) in regs.into_iter().enumerate() {
+                    let offset = base + i * I16_LANES;
+                    store_i16s(cached.as_mut_ptr().add(offset), reg);
+                    store_i16s(current.as_mut_ptr().add(offset), reg);
+                }
+            }
         }
 
         cache_entry.board = board.clone();
-
-        self.accumulators[pov] = cache_entry.value.clone();
         self.correct[pov] = true;
     }
 
@@ -155,22 +185,6 @@ impl PsqtStackEntry {
         }
 
         self.correct[pov] = true;
-    }
-
-    fn add1(acc: &mut Accumulator, bucket: usize, add1: usize) {
-        let add1_features = &NETWORK.l0_psqt_weights[bucket][add1];
-
-        for i in 0..L1 {
-            acc.0[i] += add1_features[i];
-        }
-    }
-
-    fn sub1(acc: &mut Accumulator, bucket: usize, sub1: usize) {
-        let sub1_features = &NETWORK.l0_psqt_weights[bucket][sub1];
-
-        for i in 0..L1 {
-            acc.0[i] -= sub1_features[i];
-        }
     }
 
     fn add1_sub1(previous_acc: &Accumulator, acc: &mut Accumulator, bucket: usize, add1: usize, sub1: usize) {

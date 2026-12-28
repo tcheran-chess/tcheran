@@ -122,7 +122,7 @@ impl Visitor for PgnToViri {
             let is_mated = score.contains('-');
             if is_mated { -i16::MAX } else { i16::MAX }
         } else {
-            (score.parse::<f64>().unwrap() * 100.0) as i16
+            (score.parse::<f64>().unwrap() * 100.0).round() as i16
         };
 
         let score = if movetext.game.player == White { score } else { -score };

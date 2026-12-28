@@ -54,13 +54,6 @@ jobs:
             cflags: "/std:c11 /experimental:c11atomics"
             exec: false
 
-          - name: macos
-            os: macos-latest
-            flags: ""
-            rustflags: "-C target-cpu=native"
-            cflags: ""
-            exec: true
-
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
 

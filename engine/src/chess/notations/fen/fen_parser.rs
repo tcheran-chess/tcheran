@@ -150,7 +150,7 @@ fn frc_castle_right(input: char, board: &Board) -> Result<(Player, CastleSide, S
     };
 
     let shredder_squares = |s: char, player: Player| {
-        let king_file = board.king_square(White).file();
+        let king_file = board.king_square(player).file();
         let file = fen_file(s.to_ascii_lowercase())?;
         let square = Square::from_file_and_rank(file, back_rank(player));
 

@@ -1,6 +1,6 @@
 use std::{
-    fs::File,
-    io::{BufReader, BufWriter, Write},
+    fs,
+    io::{BufWriter, Write},
     ops::ControlFlow,
     path::PathBuf,
     time::Instant,
@@ -8,8 +8,14 @@ use std::{
 
 use anyhow::{Result, bail};
 use clap::Args;
-use engine::chess::{notations::san, prelude::*};
-use pgn_reader::{RawComment, RawTag, Reader, SanPlus, Visitor};
+use engine::chess::{
+    notations::san::{self, AmbiguityResolution, ParseError, SanMove},
+    prelude::*,
+};
+use pgn_reader::{
+    RawComment, RawTag, Reader, SanPlus, Visitor,
+    shakmaty::{CastlingSide, Role, san::San},
+};
 use viriformat::{
     chess::board::{Board, DrawType, GameOutcome, WinType},
     dataformat::Game as ViriGame,
@@ -26,16 +32,106 @@ struct PgnToViri;
 
 #[derive(Default)]
 struct Tags {
-    fen: Option<String>,
+    state: Option<State>,
     outcome: Option<GameOutcome>,
 }
 
 struct State {
     game: Game,
     virigame: ViriGame,
+    pending_move: Option<Move>,
+}
 
-    moves: Vec<Move>,
-    comments_seen: usize,
+impl State {
+    fn from_fen(fen: &str) -> Self {
+        let game = Game::from_valid_fen(fen);
+        let mut board = Board::new();
+
+        board
+            .set_from_fen(fen)
+            .or_else(|_| board.set_from_fen(&game.to_fen()))
+            .expect("Should be able to construct game from FEN");
+
+        *board.ep_sq_mut() = game.en_passant_target.map(ToViriExt::to_viri);
+
+        let mut virigame = ViriGame::new(&board);
+        virigame.moves.reserve(128);
+        Self {
+            game,
+            virigame,
+            pending_move: None,
+        }
+    }
+}
+
+fn to_engine_san(san: San) -> Result<SanMove, ParseError> {
+    match san {
+        San::Castle(CastlingSide::KingSide) => Ok(SanMove::Castle(Kingside)),
+        San::Castle(CastlingSide::QueenSide) => Ok(SanMove::Castle(Queenside)),
+        San::Normal {
+            role,
+            file,
+            rank,
+            capture,
+            to,
+            promotion,
+        } => Ok(SanMove::Normal {
+            piece: match role {
+                Role::Pawn => Pawn,
+                Role::Knight => Knight,
+                Role::Bishop => Bishop,
+                Role::Rook => Rook,
+                Role::Queen => Queen,
+                Role::King => King,
+            },
+            ambiguity_resolution: match (file.map(|f| File::from_idx(f.into())), rank.map(|r| Rank::from_idx(r.into())))
+            {
+                (None, None) => AmbiguityResolution::None,
+                (Some(file), None) => AmbiguityResolution::File(file),
+                (None, Some(rank)) => AmbiguityResolution::Rank(rank),
+                (Some(file), Some(rank)) => AmbiguityResolution::Exact(file, rank),
+            },
+            capture,
+            to: Square::from_raw(to.into()),
+            promotion: match promotion {
+                None => None,
+                Some(Role::Knight) => Some(PromotionPieceKind::Knight),
+                Some(Role::Bishop) => Some(PromotionPieceKind::Bishop),
+                Some(Role::Rook) => Some(PromotionPieceKind::Rook),
+                Some(Role::Queen) => Some(PromotionPieceKind::Queen),
+                Some(Role::Pawn | Role::King) => return Err(ParseError::InvalidPromotionPiece),
+            },
+        }),
+        San::Put { .. } | San::Null => Err(ParseError::InvalidMove),
+    }
+}
+
+fn parse_score(score: &[u8]) -> i16 {
+    let (sign, magnitude) = match score {
+        [b'-', rest @ ..] => (-1, rest),
+        [b'+', rest @ ..] => (1, rest),
+        _ => (1, score),
+    };
+
+    if let [pawns @ .., b'.', tenths, hundredths] = magnitude
+        && (1..=3).contains(&pawns.len())
+        && tenths.is_ascii_digit()
+        && hundredths.is_ascii_digit()
+        && pawns.iter().all(u8::is_ascii_digit)
+    {
+        let whole = pawns.iter().fold(0i32, |n, &digit| n * 10 + i32::from(digit - b'0'));
+        let cp = whole * 100 + i32::from(*tenths - b'0') * 10 + i32::from(*hundredths - b'0');
+        if let Ok(value) = i16::try_from(cp) {
+            return sign * value;
+        }
+    }
+
+    if score.contains(&b'M') {
+        return if score.contains(&b'-') { -i16::MAX } else { i16::MAX };
+    }
+
+    let score = std::str::from_utf8(score).expect("Malformed PGN: Invalid score");
+    (score.parse::<f64>().unwrap() * 100.0).round() as i16
 }
 
 impl Visitor for PgnToViri {
@@ -48,84 +144,59 @@ impl Visitor for PgnToViri {
     }
 
     fn tag(&mut self, tags: &mut Self::Tags, name: &[u8], value: RawTag<'_>) -> ControlFlow<Self::Output> {
-        let name = String::from_utf8_lossy(name).to_string();
-        let value = String::from_utf8_lossy(value.as_bytes()).to_string();
-
-        if name == "Result" {
-            tags.outcome.replace(match value.as_str() {
-                "1-0" => GameOutcome::WhiteWin(WinType::Mate),
-                "0-1" => GameOutcome::BlackWin(WinType::Mate),
-                "1/2-1/2" => GameOutcome::Draw(DrawType::Adjudication),
-                _ => panic!("Malformed PGN: Unknown result: {value}"),
-            });
-        }
-
-        if name == "FEN" {
-            tags.fen.replace(value);
+        match name {
+            b"Result" => {
+                tags.outcome = Some(match value.as_bytes() {
+                    b"1-0" => GameOutcome::WhiteWin(WinType::Mate),
+                    b"0-1" => GameOutcome::BlackWin(WinType::Mate),
+                    b"1/2-1/2" => GameOutcome::Draw(DrawType::Adjudication),
+                    _ => panic!("Malformed PGN: Unknown result: {value:?}"),
+                });
+            }
+            b"FEN" => {
+                let fen = std::str::from_utf8(value.as_bytes()).expect("Malformed PGN: Invalid FEN");
+                tags.state = Some(State::from_fen(fen));
+            }
+            _ => {}
         }
 
         ControlFlow::Continue(())
     }
 
     fn begin_movetext(&mut self, tags: Self::Tags) -> ControlFlow<Self::Output, Self::Movetext> {
-        let fen = tags.fen.expect("Malformed PGN: No FEN");
+        let mut state = tags.state.expect("Malformed PGN: No FEN");
         let outcome = tags.outcome.expect("Malformed PGN: No Result");
-
-        let game = Game::from_fen(&fen).unwrap();
-
-        let mut viriboard = Board::new();
-
-        viriboard
-            .set_from_fen(&game.to_fen())
-            .expect("Should be able to construct game from FEN");
-
-        let mut virigame = ViriGame::new(&viriboard);
-
-        // Uncomment for compatibility with Pawnocchio's output
-        // virigame = ViriGame {
-        //     initial_position: viriboard.to_marlinformat(0, 0, 164),
-        //     moves: vec![],
-        // };
-
-        virigame.set_outcome(outcome);
-
-        ControlFlow::Continue(State {
-            game,
-            virigame,
-            moves: Vec::new(),
-            comments_seen: 0,
-        })
+        state.virigame.set_outcome(outcome);
+        ControlFlow::Continue(state)
     }
 
     fn san(&mut self, movetext: &mut Self::Movetext, san_plus: SanPlus) -> ControlFlow<Self::Output> {
-        let san = san_plus.san.to_string();
-
-        let mv = san::parse_move(&movetext.game, &san)
-            .unwrap_or_else(|_| panic!("Malformed move: {san} in position {}", movetext.game.to_fen()));
-
-        movetext.moves.push(mv);
+        assert!(movetext.pending_move.is_none(), "Malformed PGN: Move without comment");
+        let san = san_plus.san;
+        let mv = to_engine_san(san)
+            .and_then(|parsed| san::resolve_move(&movetext.game, parsed))
+            .unwrap_or_else(|err| panic!("Malformed move: {san} in position {} ({err:?})", movetext.game.to_fen()));
+        movetext.pending_move = Some(mv);
 
         ControlFlow::Continue(())
     }
 
     fn comment(&mut self, movetext: &mut Self::Movetext, comment: RawComment<'_>) -> ControlFlow<Self::Output> {
-        movetext.comments_seen += 1;
-        assert_eq!(movetext.comments_seen, movetext.moves.len(), "Malformed PGN: Moves found without comments");
-
-        let comment = String::from_utf8_lossy(comment.as_bytes()).to_string();
-        let mv = *movetext.moves.last().expect("Malformed PGN: No moves");
-
-        // Assumes the structure of the comments is +score.scoredecimal/depth
-        let score = comment.split_once('/').expect("Move comment should contain '/'").0;
-
-        let score = if score.contains('M') {
-            let is_mated = score.contains('-');
-            if is_mated { -i16::MAX } else { i16::MAX }
+        let mv = movetext
+            .pending_move
+            .take()
+            .expect("Malformed PGN: Comment without move");
+        let comment = comment.as_bytes();
+        let slash = comment
+            .iter()
+            .position(|&c| c == b'/')
+            .expect("Move comment should contain '/'");
+        let score = parse_score(&comment[..slash]);
+        let score = if movetext.game.player == White {
+            score
         } else {
-            (score.parse::<f64>().unwrap() * 100.0).round() as i16
+            score.saturating_neg()
         };
-
-        let score = if movetext.game.player == White { score } else { -score };
 
         movetext.game.make_move(mv);
         movetext.virigame.add_move(mv.to_viri(), score);
@@ -134,6 +205,7 @@ impl Visitor for PgnToViri {
     }
 
     fn end_game(&mut self, movetext: Self::Movetext) -> Self::Output {
+        assert!(movetext.pending_move.is_none(), "Malformed PGN: Move without comment");
         movetext.virigame
     }
 }
@@ -144,11 +216,10 @@ pub fn run(options: &ConvertOptions) -> Result<()> {
         bail!("{} already exists, stopping to prevent corruption", output_file_name.display());
     }
 
-    let file = File::open(&options.input)?;
-    let reader = BufReader::new(file);
-    let mut writer = BufWriter::new(File::create(output_file_name)?);
+    let file = fs::File::open(&options.input)?;
+    let mut writer = BufWriter::new(fs::File::create(output_file_name)?);
 
-    let mut pgn_reader = Reader::new(reader);
+    let mut pgn_reader = Reader::new(file);
 
     let mut games = 0usize;
     let mut positions = 0usize;
@@ -177,10 +248,6 @@ pub fn run(options: &ConvertOptions) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use std::io;
-
-    use pgn_reader::Reader;
-
     use super::*;
 
     #[test]
@@ -213,10 +280,12 @@ Qa5+ {+2.43/6} c3 {-2.34/7} dxe3+ {+2.38/7} Kxe3 {-2.28/6} d5 {+2.12/6} Kf3 {-2.
 d3 {-1.14/6} Nc6 {+1.16/6} Qe2 {-1.13/7} Nf6 {+1.10/7} f3 {-1.11/6} Nd4 {+0.89/6} Qd1 {-0.91/7} c6 {+1.04/7} e5 {-1.03/6} Nd7 {+1.04/8} f4 {-2.15/6} gxf4 {+1.99/8} Bxf4 {-2.15/7} Bg7 {+1.99/7} Qg4 {-2.15/7} Kf8 {+2.07/7} Qg3 {-2.06/7} Nc2+ {+1.82/7} Kd1 {-2.00/6} Nxa1 {+1.77/8} Kc1 {-2.01/7} Qa5 {+2.42/8} Nc3 {-2.44/7} b5 {+2.32/8} Kb1 {-2.25/8} b4 {+2.24/8} Ne2 {-2.11/7} dxc4 {+2.09/7} dxc4 {-1.99/8} Bxe5 {+2.20/7} Kxa1 {-2.25/7} Bxf4 {+2.16/7} Nexf4 {-2.14/8} b3 {+2.00/7} a3 {-2.07/8} e5 {+1.97/7} Ne6+ {-1.54/8} Ke7 {+1.46/6} Ng7 {-1.53/7} Qd2 {+1.28/6} Bd3 {-1.42/7} Bb7 {+0.67/7} Be4 {-0.76/6} Rad8 {+0.38/7} Nf5+ {-0.18/5} Ke6 {+0.57/7} Qh4 {+0.16/8} f6 {+0.03/6} g4 {-1.00/6} Nc5 {+1.12/8} Nf2 {-2.03/6} Qf4 {+1.70/8} Bb1 {-2.07/8} Kd7 {+1.89/8} Re1 {-1.87/7} Kc7 {+1.44/6} Ne4 {-2.20/7} Nxe4 {+1.65/8} Rxe4 {-2.01/7} Qg5 {+1.56/9} Qe1 {-1.57/7} Qd2 {+1.71/8} Qg3 {-1.50/7} Bc8 {+1.94/6} Ne7 {-2.37/6} Be6 {+2.38/8} Qf3 {-2.96/6} Rhe8 {+2.27/7} Nxc6 {-1.95/7} Qd1 {+1.77/7} Nxe5 {-3.55/7} Qxf3 {+3.51/9} Nxf3 {-4.13/8} Rd1 {+3.30/8} Rf4 {-3.81/7} Rf1 {+3.56/8} h3 {-3.47/7} Bd7 {+5.00/9} Rxf6 {-5.20/8} Re3 {+5.40/9} c5 {-7.24/10} Rexf3 {+6.89/10} Rxf3 {-7.20/9} Rxf3 {+6.91/10} c6 {-6.35/9} Bxc6 {+8.17/11} a4 {-7.53/8} Rf4 {+7.98/11} Bd3 {-8.28/7} Rxa4+ {+8.47/11} Kb1 {-8.85/7} Be4 {+9.02/12} Bxe4 {-9.14/9} Rxe4 {+9.11/12} Kc1 {-10.30/9} Rd4 {+9.24/11} h4 {-9.43/9} Rxg4 {+9.27/9} Kd2 {-9.05/8} Rg3 {+9.50/9} Ke2 {-9.89/7} Rg2+ {+10.04/10} Kd3 {-10.99/7} Rxb2 {+10.15/10} Kc4 {-11.47/9} Kc6 {+11.00/11} Kb4 {-11.85/8} h5 {+12.44/12} Kc3 {-14.24/8} Rb1 {+13.18/10} Kd4 {-14.79/8} Rc1 {+14.12/10} Ke5 {-15.30/8} Rc5+ {+14.85/8} Kf6 {-16.71/6} a5 {+16.57/10} Kf7 {-17.23/8} b2 {+18.76/9} Kg8 {-19.22/8} b1=Q {+21.71/11} Kg7 {-19.67/8} Qe4 {+22.03/9} Kf7 {-22.09/7} Qxh4 {+23.12/10} Kg7 {-22.44/7} Qg4+ {+22.54/8} Kf7 {-M6/8} Rf5+ {+M5/9} Ke7 {-M4/10} 0-1
 "#;
 
-        let mut reader = Reader::new(io::Cursor::new(&sample_pgn));
-
-        for _ in reader.read_games(&mut PgnToViri) {
-            // Left empty
-        }
+        let mut reader = Reader::new(sample_pgn.as_bytes());
+        let games = reader
+            .read_games(&mut PgnToViri)
+            .collect::<std::io::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(games.len(), 2);
+        assert!(games.iter().all(|game| !game.is_empty()));
     }
 }

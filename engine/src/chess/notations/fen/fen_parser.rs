@@ -1,5 +1,5 @@
 use crate::{
-    chess::{CastleRights, CastleSide, game::IllegalPositionReason, prelude::*, ranks::back_rank, squares},
+    chess::{CastleRights, game::IllegalPositionReason, prelude::*, ranks::back_rank, squares},
     engine::util::chars::StrParsingExtensions,
 };
 
@@ -118,8 +118,6 @@ fn fen_color(input: &str) -> Result<Player, ()> {
 }
 
 fn standard_castle_right(input: char) -> Result<(Player, CastleSide, Square), ()> {
-    use CastleSide::*;
-
     Ok(match input {
         'K' => (White, Kingside, squares::WHITE_STANDARD_KINGSIDE_ROOK_START),
         'Q' => (White, Queenside, squares::WHITE_STANDARD_QUEENSIDE_ROOK_START),
@@ -179,8 +177,6 @@ fn frc_castle_right(input: char, board: &Board) -> Result<(Player, CastleSide, S
 }
 
 fn fen_castling(input: &str, frc: bool, board: &Board) -> Result<[CastleRights; Player::N], ()> {
-    use CastleSide::*;
-
     if input == "-" {
         return Ok([CastleRights::none(), CastleRights::none()]);
     }
@@ -194,11 +190,7 @@ fn fen_castling(input: &str, frc: bool, board: &Board) -> Result<[CastleRights; 
             frc_castle_right(c, board)?
         };
 
-        match side {
-            Kingside => &mut castle_rights[player].king_side,
-            Queenside => &mut castle_rights[player].queen_side,
-        }
-        .replace(square);
+        castle_rights[player][side].replace(square);
     }
 
     Ok(castle_rights)
@@ -364,13 +356,13 @@ mod tests {
     fn parse_dfrc_castle_rights() {
         let game = parse("2k5/8/8/8/8/8/8/RR1KR2R w BE - 0 1", true).unwrap();
 
-        assert_eq!(game.castle_rights[White].queen_side, Some(B1));
-        assert_eq!(game.castle_rights[White].king_side, Some(E1));
+        assert_eq!(game.castle_rights[White][Queenside], Some(B1));
+        assert_eq!(game.castle_rights[White][Kingside], Some(E1));
 
         let game = parse("2k5/8/8/8/8/8/8/RR1KR2R w KQ - 0 1", true).unwrap();
 
-        assert_eq!(game.castle_rights[White].queen_side, Some(A1));
-        assert_eq!(game.castle_rights[White].king_side, Some(H1));
+        assert_eq!(game.castle_rights[White][Queenside], Some(A1));
+        assert_eq!(game.castle_rights[White][Kingside], Some(H1));
     }
 
     #[test]

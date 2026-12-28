@@ -3,7 +3,6 @@ use crate::chess::{
     moves::{bishop_attacks, king_attacks, knight_attacks, rook_attacks},
     prelude::*,
     rays::{ray_between, ray_relative_antidiagonal, ray_relative_diagonal, ray_skewering},
-    squares,
 };
 
 pub fn generate_legal_moves(game: &Game, mut f: impl FnMut(Move)) {
@@ -339,30 +338,10 @@ fn generate_king_quiets(game: &Game, king: Square, pieces: Bitboard, f: &mut imp
 }
 
 fn generate_castles(game: &Game, pieces: Bitboard, pinned: Bitboard, f: &mut impl FnMut(Move)) {
-    let castle_rights_for_player = game.castle_rights[game.player];
-
-    if let Some(kingside_dst) = castle_rights_for_player.king_side {
-        generate_castle_move_for_side(
-            game,
-            pieces,
-            pinned,
-            f,
-            kingside_dst,
-            squares::kingside_rook_castle_end(game.player),
-            squares::kingside_king_castle_end(game.player),
-        );
-    }
-
-    if let Some(queenside_dst) = castle_rights_for_player.queen_side {
-        generate_castle_move_for_side(
-            game,
-            pieces,
-            pinned,
-            f,
-            queenside_dst,
-            squares::queenside_rook_castle_end(game.player),
-            squares::queenside_king_castle_end(game.player),
-        );
+    for side in CastleSide::ALL {
+        if let Some(rook) = game.castle_rights[game.player][side] {
+            generate_castle_move_for_side(game, pieces, pinned, rook, side, f);
+        }
     }
 }
 
@@ -370,10 +349,9 @@ fn generate_castle_move_for_side(
     game: &Game,
     pieces: Bitboard,
     pinned: Bitboard,
-    f: &mut impl FnMut(Move),
     rook: Square,
-    rook_dst: Square,
-    king_dst: Square,
+    side: CastleSide,
+    f: &mut impl FnMut(Move),
 ) {
     if pinned.contains(rook) {
         return;
@@ -381,13 +359,14 @@ fn generate_castle_move_for_side(
 
     let king = game.board.king_square(game.player);
 
+    let (king_dst, rook_dst) = side.dst_squares(king.rank());
     let required_safe_squares = ray_between(king, king_dst) | king.bb() | king_dst.bb();
     let required_empty_squares = required_safe_squares | ray_between(king, rook) | rook_dst.bb();
 
     let blockers = pieces ^ king.bb() ^ rook.bb();
 
     if (required_empty_squares & blockers).is_empty() && (required_safe_squares & game.threats).is_empty() {
-        f(Move::castles(king, rook));
+        f(Move::castles(king, rook, side));
     }
 }
 

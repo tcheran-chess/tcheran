@@ -5,7 +5,7 @@ use crate::chess::{
     prelude::*,
     ranks::{back_rank, pawn_back_rank, promotion_rank},
     rays::{ray_between, ray_intersecting},
-    squares,
+    square::files,
     zobrist::{self, ZobristHash},
 };
 
@@ -33,74 +33,30 @@ pub enum Outcome {
     Loss,
 }
 
-#[derive(Debug, Copy, Clone)]
+#[derive(Debug, Copy, Clone, PartialEq, Eq)]
 pub enum CastleSide {
-    Kingside,
     Queenside,
+    Kingside,
 }
 
 impl CastleSide {
     pub const N: usize = 2;
-}
+    pub const ALL: [Self; Self::N] = [Queenside, Kingside];
 
-#[derive(Copy, Clone, Debug)]
-pub struct CastleRights {
-    pub king_side: Option<Square>,
-    pub queen_side: Option<Square>,
-}
-
-impl CastleRights {
-    pub const fn none() -> Self {
-        Self {
-            king_side: None,
-            queen_side: None,
-        }
+    pub const fn idx(self) -> usize {
+        self as usize
     }
 
-    pub fn any(self) -> bool {
-        self.king_side.is_some() || self.queen_side.is_some()
+    pub fn dst_squares(self, rank: Rank) -> (Square, Square) {
+        (self.king_dst(rank), self.rook_dst(rank))
     }
 
-    pub fn can_castle_to_side(self, side: CastleSide) -> bool {
-        match side {
-            CastleSide::Kingside => self.king_side.is_some(),
-            CastleSide::Queenside => self.queen_side.is_some(),
-        }
+    pub fn king_dst(self, rank: Rank) -> Square {
+        Square::from_file_and_rank(files::castle_king_end_file(self), rank)
     }
 
-    pub fn side_for_rook_sq(self, sq: Square) -> Option<CastleSide> {
-        if Some(sq) == self.king_side {
-            return Some(CastleSide::Kingside);
-        }
-
-        if Some(sq) == self.queen_side {
-            return Some(CastleSide::Queenside);
-        }
-
-        None
-    }
-
-    pub fn castle_dst_squares(self, player: Player, to: Square) -> Option<(Square, Square)> {
-        if let Some(king_side) = self.king_side
-            && to == king_side
-        {
-            return Some((squares::kingside_king_castle_end(player), squares::kingside_rook_castle_end(player)));
-        }
-
-        if let Some(queen_side) = self.queen_side
-            && to == queen_side
-        {
-            return Some((squares::queenside_king_castle_end(player), squares::queenside_rook_castle_end(player)));
-        }
-
-        None
-    }
-
-    pub fn remove_rights(&mut self, side: CastleSide) {
-        match side {
-            CastleSide::Kingside => self.king_side = None,
-            CastleSide::Queenside => self.queen_side = None,
-        }
+    pub fn rook_dst(self, rank: Rank) -> Square {
+        Square::from_file_and_rank(files::castle_rook_end_file(self), rank)
     }
 }
 
@@ -108,13 +64,44 @@ impl<T> std::ops::Index<CastleSide> for [T; CastleSide::N] {
     type Output = T;
 
     fn index(&self, index: CastleSide) -> &Self::Output {
-        unsafe { self.get_unchecked(index as usize) }
+        &self[index.idx()]
     }
 }
 
 impl<T> std::ops::IndexMut<CastleSide> for [T; CastleSide::N] {
     fn index_mut(&mut self, index: CastleSide) -> &mut Self::Output {
-        unsafe { self.get_unchecked_mut(index as usize) }
+        &mut self[index.idx()]
+    }
+}
+
+#[derive(Copy, Clone, Debug)]
+pub struct CastleRights([Option<Square>; CastleSide::N]);
+
+impl CastleRights {
+    pub const fn new(queenside: Option<Square>, kingside: Option<Square>) -> Self {
+        Self([queenside, kingside])
+    }
+
+    pub const fn none() -> Self {
+        Self([None, None])
+    }
+
+    pub fn any(self) -> bool {
+        self[Queenside].is_some() || self[Kingside].is_some()
+    }
+}
+
+impl std::ops::Index<CastleSide> for CastleRights {
+    type Output = Option<Square>;
+
+    fn index(&self, index: CastleSide) -> &Self::Output {
+        &self.0[index]
+    }
+}
+
+impl std::ops::IndexMut<CastleSide> for CastleRights {
+    fn index_mut(&mut self, index: CastleSide) -> &mut Self::Output {
+        &mut self.0[index]
     }
 }
 
@@ -411,17 +398,21 @@ impl Game {
         }
     }
 
-    fn try_remove_castle_rights(&mut self, player: Player, castle_rights_side: CastleSide) {
-        let castle_rights = &mut self.castle_rights[player];
-
-        // We don't want to modify anything if the castle rights on this side were already lost
-        if !castle_rights.can_castle_to_side(castle_rights_side) {
+    fn update_castle_rights(&mut self, piece: Piece, sq: Square) {
+        if piece.kind != King && piece.kind != Rook {
             return;
         }
 
-        castle_rights.remove_rights(castle_rights_side);
+        let castle_rights = &mut self.castle_rights[piece.player];
 
-        self.hash.toggle_castle_rights(player, castle_rights_side);
+        for side in CastleSide::ALL {
+            if let Some(rook) = castle_rights[side]
+                && (piece.kind == King || rook == sq)
+            {
+                castle_rights[side] = None;
+                self.hash.toggle_castle_rights(piece.player, side);
+            }
+        }
     }
 
     // Convenience method to prevent tests from having to construct their own
@@ -606,7 +597,7 @@ impl Game {
         }
 
         // If we're castling:
-        if mv.is_castling() {
+        if let Some(side) = mv.castle_side() {
             // We can only castle a king
             if moved_piece.kind != King {
                 return false;
@@ -624,14 +615,11 @@ impl Game {
                 return false;
             }
 
-            // We have to have rights to castle
-            let (king_dst, rook_dst) = if Some(to) == self.castle_rights[us].king_side {
-                (squares::kingside_king_castle_end(us), squares::kingside_rook_castle_end(us))
-            } else if Some(to) == self.castle_rights[us].queen_side {
-                (squares::queenside_king_castle_end(us), squares::queenside_rook_castle_end(us))
-            } else {
+            if self.castle_rights[us][side] != Some(to) {
                 return false;
-            };
+            }
+
+            let (king_dst, rook_dst) = side.dst_squares(our_back_rank);
 
             return if self.is_frc {
                 if self.pinned[us].contains(to) {
@@ -785,9 +773,9 @@ impl Game {
         self.remove_at(from);
         observer.remove(&self.board, from, moved_piece);
 
-        if mv.is_castling()
-            && let Some((king_to, rook_to)) = self.castle_rights[player].castle_dst_squares(player, to)
-        {
+        if let Some(side) = mv.castle_side() {
+            let (king_to, rook_to) = side.dst_squares(from.rank());
+
             // The rook was 'captured'
             let rook = self.remove_at(to);
             observer.remove(&self.board, to, rook);
@@ -801,6 +789,11 @@ impl Game {
             self.remove_at(to);
             self.set_at(to, placed);
             observer.change(&self.board, to, captured_piece, placed);
+
+            // Check if we removed our enemy's ability to castle, i.e. if we took one of their rooks
+            if captured_piece.kind == Rook {
+                self.update_castle_rights(captured_piece, to);
+            }
         } else {
             self.set_at(to, placed);
             observer.set(&self.board, to, placed);
@@ -841,22 +834,7 @@ impl Game {
         self.en_passant_target = new_en_passant_target;
 
         // If we moved the king, we lose castle rights
-        if moved_piece.kind == King {
-            self.try_remove_castle_rights(player, CastleSide::Kingside);
-            self.try_remove_castle_rights(player, CastleSide::Queenside);
-        } else if moved_piece.kind == Rook
-            && let Some(side) = self.castle_rights[player].side_for_rook_sq(from)
-        {
-            self.try_remove_castle_rights(player, side);
-        }
-
-        // Check if we removed our enemy's ability to castle, i.e. if we took one of their rooks
-        if let Some(captured_piece) = maybe_captured_piece
-            && captured_piece.kind == Rook
-            && let Some(side) = self.castle_rights[other_player].side_for_rook_sq(to)
-        {
-            self.try_remove_castle_rights(other_player, side);
-        }
+        self.update_castle_rights(moved_piece, from);
 
         let should_reset_halfmove_clock = mv.is_capture() || moved_piece.kind == Pawn;
 
@@ -945,23 +923,18 @@ impl Game {
         self.threats = history.threats;
 
         // Undo castling, if we castled
-        if mv.is_castling()
-            && let Some((king_to, rook_to)) = self.castle_rights[player].castle_dst_squares(player, to)
-        {
+        if let Some(side) = mv.castle_side() {
+            let (king_to, rook_to) = side.dst_squares(from.rank());
             self.board.remove_at(king_to);
             self.board.remove_at(rook_to);
-        }
-
-        // Replace the pawn taken by en-passant capture
-        if mv.is_en_passant() {
-            let capture_square = to.backward(player);
-
-            self.board.set_at(capture_square, Piece::new(other_player, Pawn));
-        }
-
-        // If we castled, the piece we moved doesn't end up on the 'to' square.
-        if !mv.is_castling() {
+        } else {
+            // If we castled, the piece we moved doesn't end up on the 'to' square.
             self.board.remove_at(to);
+
+            // Replace the pawn taken by en-passant capture
+            if mv.is_en_passant() {
+                self.board.set_at(to.backward(player), Piece::new(other_player, Pawn));
+            }
         }
 
         if let Some(captured_piece) = history.captured {
@@ -1115,7 +1088,8 @@ mod tests {
     #[test]
     fn test_islegal_castling_in_kiwipete() {
         let game = Game::from_valid_fen("r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1");
-        assert!(game.is_legal(Move::castles(E1, H1)));
+        assert!(game.is_legal(Move::castles(E1, H1, Kingside)));
+        assert!(!game.is_legal(Move::castles(E1, H1, Queenside)));
     }
 
     #[test]

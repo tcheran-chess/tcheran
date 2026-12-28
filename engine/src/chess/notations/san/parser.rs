@@ -217,29 +217,24 @@ fn parse_squares(game: &Game, mv: &str) -> Result<(Square, Square), ParseError> 
 }
 
 pub fn parse_move(game: &Game, mv: &str) -> Result<Move, ParseError> {
-    if mv == constants::KINGSIDE_CASTLE {
-        let kingside_castle_king_dst = game.castle_rights[game.player]
-            .king_side
-            .expect("Castle move, but no castle rights");
-
-        return Ok(game
-            .moves()
-            .expect_matching(game.board.king_square(game.player), kingside_castle_king_dst));
-    }
-
-    if mv == constants::QUEENSIDE_CASTLE {
-        let queenside_castle_king_dst = game.castle_rights[game.player]
-            .queen_side
-            .expect("Castle move, but no castle rights");
-
-        return Ok(game
-            .moves()
-            .expect_matching(game.board.king_square(game.player), queenside_castle_king_dst));
-    }
-
     let mv = mv
         .trim_end_matches(constants::CHECK)
         .trim_end_matches(constants::CHECKMATE);
+
+    let castle_side = match mv {
+        constants::KINGSIDE_CASTLE => Some(Kingside),
+        constants::QUEENSIDE_CASTLE => Some(Queenside),
+        _ => None,
+    };
+
+    if let Some(side) = castle_side {
+        return game
+            .moves()
+            .iter()
+            .find(|m| m.castle_side() == Some(side))
+            .copied()
+            .ok_or(ParseError::InvalidMove);
+    }
 
     let (mv, promotion) = if mv.contains(constants::PROMOTION) {
         let (rest, promotion_piece) = mv

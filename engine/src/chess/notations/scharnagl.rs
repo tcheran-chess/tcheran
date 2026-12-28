@@ -99,15 +99,15 @@ pub fn from_idxs(white_idx: usize, black_idx: usize) -> (Board, [CastleRights; P
         board.set_at(black_sq, black_backrank[file]);
     }
 
-    let white_castle_rights = CastleRights {
-        king_side: Some(Square::from_file_and_rank(white_kingside_rook, white_rank)),
-        queen_side: Some(Square::from_file_and_rank(white_queenside_rook, white_rank)),
-    };
+    let white_castle_rights = CastleRights::new(
+        Some(Square::from_file_and_rank(white_queenside_rook, white_rank)),
+        Some(Square::from_file_and_rank(white_kingside_rook, white_rank)),
+    );
 
-    let black_castle_rights = CastleRights {
-        king_side: Some(Square::from_file_and_rank(black_kingside_rook, black_rank)),
-        queen_side: Some(Square::from_file_and_rank(black_queenside_rook, black_rank)),
-    };
+    let black_castle_rights = CastleRights::new(
+        Some(Square::from_file_and_rank(black_queenside_rook, black_rank)),
+        Some(Square::from_file_and_rank(black_kingside_rook, black_rank)),
+    );
 
     (board, [white_castle_rights, black_castle_rights])
 }

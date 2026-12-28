@@ -1,4 +1,4 @@
-use crate::chess::{CastleSide, prelude::*, zobrist::components::ZobristComponent};
+use crate::chess::{prelude::*, zobrist::components::ZobristComponent};
 
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub struct ZobristHash(pub u64);
@@ -54,21 +54,21 @@ pub fn hash(game: &Game) -> ZobristHash {
     let [white_castle_rights, black_castle_rights] = game.castle_rights;
 
     // White
-    if white_castle_rights.king_side.is_some() {
-        hash.toggle_castle_rights(White, CastleSide::Kingside);
+    if white_castle_rights[Kingside].is_some() {
+        hash.toggle_castle_rights(White, Kingside);
     }
 
-    if white_castle_rights.queen_side.is_some() {
-        hash.toggle_castle_rights(White, CastleSide::Queenside);
+    if white_castle_rights[Queenside].is_some() {
+        hash.toggle_castle_rights(White, Queenside);
     }
 
     // Black
-    if black_castle_rights.king_side.is_some() {
-        hash.toggle_castle_rights(Black, CastleSide::Kingside);
+    if black_castle_rights[Kingside].is_some() {
+        hash.toggle_castle_rights(Black, Kingside);
     }
 
-    if black_castle_rights.queen_side.is_some() {
-        hash.toggle_castle_rights(Black, CastleSide::Queenside);
+    if black_castle_rights[Queenside].is_some() {
+        hash.toggle_castle_rights(Black, Queenside);
     }
 
     // En passant

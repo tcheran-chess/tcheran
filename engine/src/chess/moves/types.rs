@@ -49,7 +49,7 @@ impl MoveListExt for ArrayVec<Move, MAX_LEGAL_MOVES> {
 //    ├──────┤  │                                   ┌──────┐
 //    ~~~~~~~~  ├── Source square                   │      │ ─── Castle bit
 //    ├──────┤  │                                   ├──────┤
-//  5 │      │ ─┘                                   │      │ ─── Double push bit
+//  5 │      │ ─┘                                   │      │ ─── Castle side if castling, otherwise double push
 //    ├──────┤                                      └──────┘
 //  6 │      │ ─┐
 //    ├──────┤  │                                 Capture move (Capture bit = 1, Promotion bit = 0)
@@ -76,7 +76,8 @@ const TO_MASK: u16 = 0b0000_1111_1100_0000;
 #[derive(PartialEq, Eq)]
 pub enum Flags {
     Quiet = 0b0000,
-    Castle = flag_bits(true, false),
+    CastleKingside = flag_bits(true, false),
+    CastleQueenside = flag_bits(true, true),
     DoublePush = flag_bits(false, true),
     Capture = CAPTURE_FLAG_BIT,
     EnPassant = CAPTURE_FLAG_BIT | flag_bits(true, false),
@@ -101,7 +102,8 @@ impl Flags {
         use Flags::*;
 
         flags == Quiet as u8
-            || flags == Castle as u8
+            || flags == CastleKingside as u8
+            || flags == CastleQueenside as u8
             || flags == DoublePush as u8
             || flags == Capture as u8
             || flags == EnPassant as u8
@@ -164,8 +166,15 @@ impl Move {
     }
 
     #[inline]
-    pub const fn castles(from: Square, to: Square) -> Self {
-        Self::new(from, to, Flags::Castle)
+    pub const fn castles(king: Square, rook: Square, side: CastleSide) -> Self {
+        Self::new(
+            king,
+            rook,
+            match side {
+                Kingside => Flags::CastleKingside,
+                Queenside => Flags::CastleQueenside,
+            },
+        )
     }
 
     #[inline]
@@ -214,6 +223,14 @@ impl Move {
     #[inline]
     pub fn to(self) -> Square {
         Square::from_raw(((self.data() & TO_MASK) >> TO_SHIFT) as u8)
+    }
+
+    #[inline]
+    pub fn king_to(self) -> Square {
+        match self.castle_side() {
+            Some(side) => side.king_dst(self.from().rank()),
+            None => self.to(),
+        }
     }
 
     #[inline]
@@ -270,7 +287,18 @@ impl Move {
 
     #[inline]
     pub fn is_castling(self) -> bool {
-        self.flags() == Flags::Castle
+        self.data() & (0b0111 << FLAGS_SHIFT) == (Flags::CastleKingside as u16) << FLAGS_SHIFT
+    }
+
+    #[inline]
+    pub fn castle_side(self) -> Option<CastleSide> {
+        if !self.is_castling() {
+            None
+        } else if self.flags() == Flags::CastleKingside {
+            Some(Kingside)
+        } else {
+            Some(Queenside)
+        }
     }
 }
 
@@ -375,12 +403,18 @@ mod tests {
 
     #[test]
     fn test_castles() {
-        let mv = Move::castles(A1, B1);
-        assert!(mv.is_quiet());
-        assert!(mv.promotion().is_none());
-        assert!(!mv.is_capture());
-        assert!(mv.is_castling());
-        assert!(!mv.is_en_passant());
+        for (rook, side, destination) in [(H1, Kingside, G1), (A1, Queenside, C1)] {
+            let mv = Move::castles(E1, rook, side);
+            assert_eq!(mv.to(), rook);
+            assert_eq!(mv.king_to(), destination);
+            assert_eq!(mv.castle_side(), Some(side));
+            assert!(mv.is_quiet());
+            assert!(mv.promotion().is_none());
+            assert!(!mv.is_capture());
+            assert!(mv.is_castling());
+            assert!(!mv.is_double_push());
+            assert!(!mv.is_en_passant());
+        }
     }
 
     #[test]

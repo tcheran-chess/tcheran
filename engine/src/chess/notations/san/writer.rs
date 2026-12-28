@@ -1,5 +1,5 @@
 use super::constants;
-use crate::chess::{CastleSide, prelude::*};
+use crate::chess::prelude::*;
 
 #[derive(Debug, Eq, PartialEq)]
 enum AmbiguityResolution {
@@ -15,12 +15,10 @@ pub fn format_move(game: &Game, mv: Move) -> String {
 
     let piece = game.board.piece_guaranteed_at(from);
 
-    if mv.is_castling()
-        && let Some(side) = game.castle_rights[game.player].side_for_rook_sq(to)
-    {
+    if let Some(side) = mv.castle_side() {
         return match side {
-            CastleSide::Kingside => constants::KINGSIDE_CASTLE,
-            CastleSide::Queenside => constants::QUEENSIDE_CASTLE,
+            Kingside => constants::KINGSIDE_CASTLE,
+            Queenside => constants::QUEENSIDE_CASTLE,
         }
         .to_string();
     }

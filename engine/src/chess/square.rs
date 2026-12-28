@@ -77,6 +77,24 @@ impl<T> std::ops::IndexMut<File> for [T; File::N] {
     }
 }
 
+pub mod files {
+    use super::*;
+
+    pub const fn castle_king_end_file(side: CastleSide) -> File {
+        match side {
+            Kingside => File::G,
+            Queenside => File::C,
+        }
+    }
+
+    pub const fn castle_rook_end_file(side: CastleSide) -> File {
+        match side {
+            Kingside => File::F,
+            Queenside => File::D,
+        }
+    }
+}
+
 #[derive(PartialEq, Eq, Clone, Copy, Ord, PartialOrd)]
 pub enum Rank {
     R1,
@@ -317,32 +335,12 @@ pub mod ranks {
 
 pub mod squares {
     use self::all::*;
-    use crate::chess::{player::Player, square::Square};
+    use crate::chess::square::Square;
 
     pub const WHITE_STANDARD_KINGSIDE_ROOK_START: Square = H1;
     pub const WHITE_STANDARD_QUEENSIDE_ROOK_START: Square = A1;
     pub const BLACK_STANDARD_KINGSIDE_ROOK_START: Square = H8;
     pub const BLACK_STANDARD_QUEENSIDE_ROOK_START: Square = A8;
-
-    static KINGSIDE_CASTLE_END_KING: [Square; Player::N] = [G1, G8];
-    pub const fn kingside_king_castle_end(player: Player) -> Square {
-        KINGSIDE_CASTLE_END_KING[player.idx()]
-    }
-
-    static QUEENSIDE_CASTLE_END_KING: [Square; Player::N] = [C1, C8];
-    pub const fn queenside_king_castle_end(player: Player) -> Square {
-        QUEENSIDE_CASTLE_END_KING[player.idx()]
-    }
-
-    static KINGSIDE_CASTLE_END_ROOK: [Square; Player::N] = [F1, F8];
-    pub const fn kingside_rook_castle_end(player: Player) -> Square {
-        KINGSIDE_CASTLE_END_ROOK[player.idx()]
-    }
-
-    static QUEENSIDE_CASTLE_END_ROOK: [Square; Player::N] = [D1, D8];
-    pub const fn queenside_rook_castle_end(player: Player) -> Square {
-        QUEENSIDE_CASTLE_END_ROOK[player.idx()]
-    }
 
     pub mod all {
         use super::super::*;

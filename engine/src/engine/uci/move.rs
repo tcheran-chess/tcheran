@@ -1,4 +1,4 @@
-use crate::chess::{prelude::*, squares};
+use crate::chess::prelude::*;
 
 #[derive(PartialEq, Eq, Clone, Copy)]
 pub struct UciMove {
@@ -33,19 +33,9 @@ impl UciMove {
     }
 
     pub fn from_move(mv: Move, is_frc: bool) -> Self {
-        let mut to = mv.to();
-
-        if !is_frc && mv.is_castling() {
-            // If the move is castling, it's represented internally as 'captures rook'
-            // in standard chess, so account for that.
-            to = match mv.to() {
-                squares::WHITE_STANDARD_KINGSIDE_ROOK_START => squares::kingside_king_castle_end(White),
-                squares::WHITE_STANDARD_QUEENSIDE_ROOK_START => squares::queenside_king_castle_end(White),
-                squares::BLACK_STANDARD_KINGSIDE_ROOK_START => squares::kingside_king_castle_end(Black),
-                squares::BLACK_STANDARD_QUEENSIDE_ROOK_START => squares::queenside_king_castle_end(Black),
-                _ => to,
-            };
-        }
+        // If the move is castling, it's represented internally as 'captures rook'
+        // in standard chess, so account for that.
+        let to = if is_frc { mv.to() } else { mv.king_to() };
 
         Self {
             from: mv.from(),

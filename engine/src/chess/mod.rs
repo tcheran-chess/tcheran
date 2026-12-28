@@ -15,7 +15,7 @@ pub mod prelude {
     pub use super::{
         bitboard::Bitboard,
         board::Board,
-        game::{Game, Outcome},
+        game::{CastleSide, CastleSide::*, Game, Outcome},
         moves::Move,
         piece::{Piece, PieceKind, PieceKind::*, PromotionPieceKind},
         player::{Player, Player::*},
@@ -25,6 +25,6 @@ pub mod prelude {
 }
 
 pub use bitboard::bitboards;
-pub use game::{CastleRights, CastleSide, MoveObserver};
+pub use game::{CastleRights, MoveObserver};
 pub use moves::MAX_LEGAL_MOVES;
 pub use square::{ranks, squares};

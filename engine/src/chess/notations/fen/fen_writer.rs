@@ -85,10 +85,10 @@ fn format_castle_rights(game: &Game) -> String {
     };
 
     match (
-        white_castle_rights.king_side,
-        white_castle_rights.queen_side,
-        black_castle_rights.king_side,
-        black_castle_rights.queen_side,
+        white_castle_rights[Kingside],
+        white_castle_rights[Queenside],
+        black_castle_rights[Kingside],
+        black_castle_rights[Queenside],
     ) {
         (None, None, None, None) => "-".to_string(),
         (white_king, white_queen, black_king, black_queen) if game.is_frc => format!(

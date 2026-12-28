@@ -1,12 +1,23 @@
-use std::collections::HashSet;
-
 use super::constants;
 use crate::{
-    chess::{moves::MoveListExt, prelude::*},
+    chess::{bitboards, moves::attacks, prelude::*},
     engine::util::chars::StrParsingExtensions,
 };
 
-enum AmbiguityResolution {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SanMove {
+    Normal {
+        piece: PieceKind,
+        ambiguity_resolution: AmbiguityResolution,
+        capture: bool,
+        to: Square,
+        promotion: Option<PromotionPieceKind>,
+    },
+    Castle(CastleSide),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AmbiguityResolution {
     None,
     File(File),
     Rank(Rank),
@@ -14,17 +25,17 @@ enum AmbiguityResolution {
 }
 
 impl AmbiguityResolution {
-    fn satisfied_by(&self, mv: Move) -> bool {
+    fn satisfied_by(self, sq: Square) -> bool {
         match self {
             Self::None => true,
-            Self::File(file) => mv.from().file() == *file,
-            Self::Rank(rank) => mv.from().rank() == *rank,
-            Self::Exact(file, rank) => mv.from().file() == *file && mv.from().rank() == *rank,
+            Self::File(file) => sq.file() == file,
+            Self::Rank(rank) => sq.rank() == rank,
+            Self::Exact(file, rank) => sq.file() == file && sq.rank() == rank,
         }
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum ParseError {
     InvalidSquare,
     InvalidFile,
@@ -32,14 +43,14 @@ pub enum ParseError {
     InvalidPromotionPiece,
     InvalidAmbiguityResolution,
     InvalidMove,
-    NoXInCaptureMove,
+    AmbiguousMove,
 }
 
-fn parse_ambiguity_resolution(chars: &[char]) -> Result<AmbiguityResolution, ParseError> {
-    match chars.len() {
-        0 => Ok(AmbiguityResolution::None),
-        1 => {
-            let c = chars[0];
+fn parse_ambiguity_resolution(source: &str) -> Result<AmbiguityResolution, ParseError> {
+    match source.as_bytes() {
+        [] => Ok(AmbiguityResolution::None),
+        &[c] => {
+            let c = char::from(c);
 
             if let Ok(file) = parse_file(c) {
                 return Ok(AmbiguityResolution::File(file));
@@ -51,15 +62,7 @@ fn parse_ambiguity_resolution(chars: &[char]) -> Result<AmbiguityResolution, Par
 
             Err(ParseError::InvalidAmbiguityResolution)
         }
-        2 => {
-            let file = chars[0];
-            let rank = chars[1];
-
-            let file = parse_file(file)?;
-            let rank = parse_rank(rank)?;
-
-            Ok(AmbiguityResolution::Exact(file, rank))
-        }
+        &[file, rank] => Ok(AmbiguityResolution::Exact(parse_file(char::from(file))?, parse_rank(char::from(rank))?)),
         _ => Err(ParseError::InvalidAmbiguityResolution),
     }
 }
@@ -114,68 +117,16 @@ fn parse_piece(c: char) -> Option<PieceKind> {
     }
 }
 
-fn parse_from_square(game: &Game, from: &str, to: Square) -> Result<Square, ParseError> {
-    let piece_moves: Vec<(PieceKind, Move)> = game
-        .moves()
-        .iter()
-        .map(|mv| (game.board.piece_guaranteed_at(mv.from()).kind, *mv))
-        .collect();
+fn parse_from_square(from: &str) -> Result<(PieceKind, AmbiguityResolution), ParseError> {
+    let mut chars = from.chars();
 
-    // Pawn move
-    if from.is_empty() {
-        let matching_source_squares: Vec<Square> = piece_moves
-            .into_iter()
-            .filter(|&(piece, mv)| piece == Pawn && mv.to() == to)
-            .map(|(_, mv)| mv.from())
-            .collect::<HashSet<_>>()
-            .into_iter()
-            .collect();
-
-        let &[matching_source_square] = matching_source_squares.as_slice() else {
-            return Err(ParseError::InvalidMove);
-        };
-
-        return Ok(matching_source_square);
+    if let Some(moved_piece) = chars.next().and_then(parse_piece) {
+        let ambiguity_resolution = parse_ambiguity_resolution(chars.as_str())?;
+        return Ok((moved_piece, ambiguity_resolution));
     }
 
-    let from_chars: Vec<char> = from.chars().collect();
-    let Some((first_char, rest)) = from_chars.split_first() else {
-        return Err(ParseError::InvalidMove);
-    };
-
-    if let Some(moved_piece) = parse_piece(*first_char) {
-        let ambiguity_resolution = parse_ambiguity_resolution(rest)?;
-
-        let matching_source_squares: Vec<Square> = piece_moves
-            .into_iter()
-            .filter(|&(piece, mv)| piece == moved_piece && mv.to() == to && ambiguity_resolution.satisfied_by(mv))
-            .map(|(_, mv)| mv.from())
-            .collect();
-
-        let &[matching_source_square] = matching_source_squares.as_slice() else {
-            return Err(ParseError::InvalidMove);
-        };
-
-        return Ok(matching_source_square);
-    }
-
-    let ambiguity_resolution = parse_ambiguity_resolution(&from_chars)?;
-
-    // If the SAN didn't specify the piece that was going to be moved but rather the square, then
-    // we moved a pawn, so restrict to pawn moves only.
-    let matching_source_squares: Vec<Square> = piece_moves
-        .into_iter()
-        .filter(|&(piece, mv)| piece == Pawn && mv.to() == to && ambiguity_resolution.satisfied_by(mv))
-        .map(|(_, mv)| mv.from())
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
-
-    let &[matching_source_square] = matching_source_squares.as_slice() else {
-        return Err(ParseError::InvalidMove);
-    };
-
-    Ok(matching_source_square)
+    let ambiguity_resolution = parse_ambiguity_resolution(from)?;
+    Ok((Pawn, ambiguity_resolution))
 }
 
 fn parse_to_square(sq: &str) -> Result<Square, ParseError> {
@@ -189,77 +140,119 @@ fn parse_to_square(sq: &str) -> Result<Square, ParseError> {
     Ok(Square::from_file_and_rank(file, rank))
 }
 
-fn parse_move_squares(game: &Game, mv: &str) -> Result<(Square, Square), ParseError> {
-    let (from, to) = mv.split_at(mv.len() - 2);
-
-    let to = parse_to_square(to)?;
-    let from = parse_from_square(game, from, to)?;
-
-    Ok((from, to))
-}
-
-fn parse_capture_squares(game: &Game, mv: &str) -> Result<(Square, Square), ParseError> {
-    let (from, to) = mv.split_once(constants::CAPTURE).ok_or(ParseError::NoXInCaptureMove)?;
-
-    let to = parse_to_square(to)?;
-    let from = parse_from_square(game, from, to)?;
-
-    Ok((from, to))
-}
-
-fn parse_squares(game: &Game, mv: &str) -> Result<(Square, Square), ParseError> {
-    let is_capture_move = mv.contains(constants::CAPTURE);
-    if is_capture_move {
-        return parse_capture_squares(game, mv);
+pub fn parse_san(san: &str) -> Result<SanMove, ParseError> {
+    let san = san.trim_end_matches([constants::CHECK, constants::CHECKMATE]);
+    match san {
+        constants::KINGSIDE_CASTLE => return Ok(SanMove::Castle(Kingside)),
+        constants::QUEENSIDE_CASTLE => return Ok(SanMove::Castle(Queenside)),
+        _ => {}
     }
 
-    parse_move_squares(game, mv)
-}
-
-pub fn parse_move(game: &Game, mv: &str) -> Result<Move, ParseError> {
-    let mv = mv
-        .trim_end_matches(constants::CHECK)
-        .trim_end_matches(constants::CHECKMATE);
-
-    let castle_side = match mv {
-        constants::KINGSIDE_CASTLE => Some(Kingside),
-        constants::QUEENSIDE_CASTLE => Some(Queenside),
-        _ => None,
-    };
-
-    if let Some(side) = castle_side {
-        return game
-            .moves()
-            .iter()
-            .find(|m| m.castle_side() == Some(side))
-            .copied()
-            .ok_or(ParseError::InvalidMove);
-    }
-
-    let (mv, promotion) = if mv.contains(constants::PROMOTION) {
-        let (rest, promotion_piece) = mv
-            .split_once(constants::PROMOTION)
-            .ok_or(ParseError::InvalidPromotionPiece)?;
-
-        let Some([promotion_piece]) = promotion_piece.as_char_array() else {
+    let (body, promotion) = if let Some((rest, suffix)) = san.split_once(constants::PROMOTION) {
+        let Some([promotion_piece]) = suffix.as_char_array() else {
             return Err(ParseError::InvalidPromotionPiece);
         };
 
-        let promoted_to = parse_promotion_piece(promotion_piece)?;
-        (rest, Some(promoted_to))
+        (rest, Some(parse_promotion_piece(promotion_piece)?))
     } else {
-        (mv, None)
+        (san, None)
     };
 
-    let (from, to) = parse_squares(game, mv)?;
+    if body.len() < 2 || !body.is_ascii() {
+        return Err(ParseError::InvalidSquare);
+    }
 
-    Ok(game.moves().expect_matching_with_promotion(from, to, promotion))
+    let (from, to) = body.split_at(body.len() - 2);
+
+    let (from, capture) = match from.strip_suffix(constants::CAPTURE) {
+        Some(rest) => (rest, true),
+        None => (from, false),
+    };
+
+    let (piece, ambiguity_resolution) = parse_from_square(from)?;
+    let to = parse_to_square(to)?;
+
+    Ok(SanMove::Normal {
+        piece,
+        ambiguity_resolution,
+        capture,
+        to,
+        promotion,
+    })
+}
+
+fn resolve_castle(game: &Game, side: CastleSide) -> Result<Move, ParseError> {
+    let rook = game.castle_rights[game.player][side].ok_or(ParseError::InvalidMove)?;
+    let mv = Move::castles(game.board.king_square(game.player), rook, side);
+    if game.board.rooks(game.player).contains(rook) && game.is_legal(mv) {
+        Ok(mv)
+    } else {
+        Err(ParseError::InvalidMove)
+    }
+}
+
+pub fn resolve_move(game: &Game, san: SanMove) -> Result<Move, ParseError> {
+    let (piece, ambiguity_resolution, capture, to, promotion) = match san {
+        SanMove::Castle(side) => return resolve_castle(game, side),
+        SanMove::Normal {
+            piece,
+            ambiguity_resolution,
+            capture,
+            to,
+            promotion,
+        } => (piece, ambiguity_resolution, capture, to, promotion),
+    };
+
+    if promotion.is_some() && piece != Pawn {
+        return Err(ParseError::InvalidPromotionPiece);
+    }
+
+    let us = game.player;
+    let occupied = game.board.occupancy();
+    let sources = if piece == Pawn && !capture {
+        let single = to.bb().backward(us);
+        let double = (single & !occupied).backward(us) & bitboards::pawn_back_rank(us);
+        single | double
+    } else {
+        attacks(Piece::new(!us, piece), to, occupied)
+    };
+
+    let mut found = None;
+    for from in sources & game.board.pieces_of_kind(piece, us) {
+        if !ambiguity_resolution.satisfied_by(from) {
+            continue;
+        }
+
+        let mv = match (capture, promotion) {
+            (true, Some(p)) => Move::capture_promotion(from, to, p),
+            (false, Some(p)) => Move::push_promotion(from, to, p),
+            (true, None) if piece == Pawn && game.en_passant_target == Some(to) => Move::en_passant(from, to),
+            (true, None) => Move::capture(from, to),
+            (false, None) if piece == Pawn && from.rank().idx().abs_diff(to.rank().idx()) == 2 => {
+                Move::double_push(from, to)
+            }
+            (false, None) => Move::quiet(from, to),
+        };
+
+        if game.is_legal(mv) {
+            if found.is_some() {
+                return Err(ParseError::AmbiguousMove);
+            }
+            found = Some(mv);
+        }
+    }
+
+    found.ok_or(ParseError::InvalidMove)
+}
+
+pub fn parse_move(game: &Game, san: &str) -> Result<Move, ParseError> {
+    resolve_move(game, parse_san(san)?)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::chess::notations::fen;
+    use crate::chess::{moves::MoveListExt, notations::fen};
 
     fn test_parse_san(fen: &'static str, expected_mv: (Square, Square), san: &'static str) {
         let game = Game::from_valid_fen(fen);
@@ -336,6 +329,7 @@ mod tests {
 
         test_parse_san(fen, (E1, H1), "O-O");
         test_parse_san(fen, (E1, A1), "O-O-O");
+        test_parse_san("3k4/8/8/8/8/8/8/R3K3 w Q - 0 1", (E1, A1), "O-O-O+");
     }
 
     #[test]

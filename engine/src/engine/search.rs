@@ -452,11 +452,11 @@ pub fn negamax(
         depth -= 1;
     }
 
+    // Reverse futility pruning
     let mut rfp_margin = 0;
     rfp_margin += depth * reverse_futility_prune_depth_margin();
     rfp_margin -= i32::from(improving) * reverse_futility_prune_improving_margin();
 
-    // Reverse futility pruning
     if !is_root
         && !is_pv
         && !in_check
@@ -548,6 +548,7 @@ pub fn negamax(
         }
     }
 
+    // IIR
     if !is_root
         && (is_pv || cut_node)
         && tt_entry.as_ref().is_none_or(|entry| entry.best_move.is_none())
@@ -672,6 +673,7 @@ pub fn negamax(
             continue;
         }
 
+        // History pruning
         if !is_root
             && !is_pv
             && !best_score.is_loss()
@@ -683,6 +685,7 @@ pub fn negamax(
             continue;
         }
 
+        // SEE pruning
         if lmr_depth <= see_prune_depth()
             && moves.stage > GenStage::GoodTacticals
             && !is_root
@@ -700,6 +703,7 @@ pub fn negamax(
             }
         }
 
+        // LMP
         let lmp_moves =
             (lmp_move_threshold() as usize + (lmr_depth.idx() * lmr_depth.idx())) / (1 + usize::from(!improving));
 
@@ -734,6 +738,7 @@ pub fn negamax(
         let mut score = Eval::NONE;
 
         if depth >= lmr_start_depth() && moves_tried >= lmr_move_threshold() as usize + usize::from(is_root) {
+            // LMR
             let reduction = {
                 let mut r = i32::from(lmr_reduction(depth, moves_tried, mv.is_quiet())) * 1024;
 

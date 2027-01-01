@@ -97,7 +97,7 @@ dependencies = [
 [[package]]
 name = "bullet-compiler"
 version = "0.1.0"
-source = "git+https://github.com/jw1912/bullet#d4ef28e807302ee39432556aa0c70f0d5ac47199"
+source = "git+https://github.com/jw1912/bullet#69cd4ba5f2b22db970044ef5c59cf05e107b5eca"
 dependencies = [
  "half",
 ]
@@ -105,7 +105,7 @@ dependencies = [
 [[package]]
 name = "bullet-gpu"
 version = "0.1.0"
-source = "git+https://github.com/jw1912/bullet#d4ef28e807302ee39432556aa0c70f0d5ac47199"
+source = "git+https://github.com/jw1912/bullet#69cd4ba5f2b22db970044ef5c59cf05e107b5eca"
 dependencies = [
  "bullet-compiler",
  "objc2",
@@ -117,7 +117,7 @@ dependencies = [
 [[package]]
 name = "bullet-trainer"
 version = "0.1.0"
-source = "git+https://github.com/jw1912/bullet#d4ef28e807302ee39432556aa0c70f0d5ac47199"
+source = "git+https://github.com/jw1912/bullet#69cd4ba5f2b22db970044ef5c59cf05e107b5eca"
 dependencies = [
  "bullet-compiler",
  "bullet-gpu",
@@ -128,7 +128,7 @@ dependencies = [
 [[package]]
 name = "bullet_lib"
 version = "1.0.0"
-source = "git+https://github.com/jw1912/bullet#d4ef28e807302ee39432556aa0c70f0d5ac47199"
+source = "git+https://github.com/jw1912/bullet#69cd4ba5f2b22db970044ef5c59cf05e107b5eca"
 dependencies = [
  "bullet-compiler",
  "bullet-gpu",

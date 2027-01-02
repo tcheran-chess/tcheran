@@ -69,6 +69,9 @@ pub enum UciCommand {
 
     Spsa,
 
+    #[cfg(feature = "nnue-stats")]
+    NnueStats,
+
     Noop,
     Quit,
 }

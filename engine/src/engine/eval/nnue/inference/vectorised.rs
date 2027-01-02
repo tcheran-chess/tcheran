@@ -102,14 +102,6 @@ pub unsafe fn propagate_l1(input: &[u8; L1], output_bucket: usize) -> [i32; L2 *
         }
     }
 
-    #[cfg(feature = "nnue-stats")]
-    {
-        use std::sync::atomic::Ordering;
-
-        super::stats::NNZ_COUNT.fetch_add(nnz_count, Ordering::Relaxed);
-        super::stats::NNZ_TOTAL.fetch_add(L1 / 4, Ordering::Relaxed);
-    }
-
     let (pairs, remainder) = nnz_idxs[..nnz_count].as_chunks::<2>();
     let mut sums = [zero; L2 / I32_LANES];
 

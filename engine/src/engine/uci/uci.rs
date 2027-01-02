@@ -533,6 +533,12 @@ impl Uci {
             }
             #[cfg(feature = "spsa")]
             UciCommand::Spsa => crate::engine::uci::spsa::print_spsa_input(),
+            #[cfg(feature = "nnue-stats")]
+            UciCommand::NnueStats => {
+                util::nnue_stats::report(|| {
+                    bench(None);
+                });
+            }
             UciCommand::Noop => {}
             UciCommand::Quit => {
                 if self.threads.busy() {

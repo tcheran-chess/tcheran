@@ -301,6 +301,7 @@ dependencies = [
  "cc",
  "libc",
  "rand 0.10.2",
+ "rayon",
 ]
 
 [[package]]

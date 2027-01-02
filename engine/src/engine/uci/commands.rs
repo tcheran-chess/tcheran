@@ -71,6 +71,10 @@ pub enum UciCommand {
 
     #[cfg(feature = "nnue-stats")]
     NnueStats,
+    #[cfg(feature = "nnue-stats")]
+    NnueScaling {
+        path: String,
+    },
 
     Noop,
     Quit,

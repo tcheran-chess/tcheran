@@ -54,7 +54,7 @@ train:
     cargo run --release --package trainer
 
 scaling FILE:
-    cargo run --release --package data -- scaling {{FILE}}
+    cargo run --release --features nnue-stats -- {{quote("nnue-scaling " + FILE)}}
 
 
 ################################## Tests ######################################

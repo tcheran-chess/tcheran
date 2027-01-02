@@ -18,7 +18,6 @@ struct Cli {
 enum Command {
     Count(count::CountOptions),
     Convert(convert::ConvertOptions),
-    Scaling(scaling::ScalingOptions),
 }
 
 pub fn main() -> Result<ExitCode> {
@@ -29,7 +28,6 @@ pub fn main() -> Result<ExitCode> {
     match &cli.command {
         Command::Count(opts) => count::run(opts),
         Command::Convert(opts) => convert::run(opts)?,
-        Command::Scaling(opts) => scaling::run(opts)?,
     }
 
     Ok(ExitCode::SUCCESS)

@@ -42,6 +42,7 @@
 * The engine will now error if a 'position fen' command with an illegal position is run
 * Updated to Rust 1.101
 * Start printing upper/lower bound info for non-exact scores
+* Moved ideal net scale computation into the engine and fixed a perf issue for a ~6x speedup
 
 ## [14.0]
 

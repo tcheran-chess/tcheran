@@ -1,22 +1,14 @@
 use std::{
     fs::File,
     io::{BufRead, BufReader},
-    path::PathBuf,
-    sync::atomic::AtomicUsize,
 };
 
-use anyhow::Result;
-use clap::Args;
-use engine::{
+use rayon::prelude::*;
+
+use crate::{
     chess::prelude::*,
     engine::eval::{nnue, nnue::NNUE},
 };
-use rayon::{iter::ParallelIterator, prelude::ParallelSlice};
-
-#[derive(Debug, Args)]
-pub struct ScalingOptions {
-    pub input: PathBuf,
-}
 
 #[derive(Default)]
 struct Stats {
@@ -27,15 +19,17 @@ struct Stats {
     max: i32,
 }
 
-static PROGRESS: AtomicUsize = AtomicUsize::new(0);
-static CHUNK_SIZE: usize = 100_000;
+pub fn run(path: &str) {
+    let file = File::open(path).unwrap_or_else(|error| panic!("{path}: {error}"));
 
-pub fn run(options: &ScalingOptions) -> Result<()> {
-    let file = File::open(&options.input)?;
+    let fens = BufReader::new(file)
+        .lines()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap_or_else(|error| panic!("{path}: {error}"));
 
-    let fens = BufReader::new(file).lines().collect::<Result<Vec<_>, _>>()?;
+    let chunk_size = fens.len().div_ceil(rayon::current_num_threads());
 
-    let stats = fens.par_chunks(CHUNK_SIZE).map(chunk_stats).collect::<Vec<_>>();
+    let stats = fens.par_chunks(chunk_size).map(chunk_stats).collect::<Vec<_>>();
 
     let stats = aggregate_stats(&stats);
 
@@ -57,23 +51,21 @@ pub fn run(options: &ScalingOptions) -> Result<()> {
     let scale = original_avg / abs_mean * f64::from(nnue::network::SCALE);
 
     println!("\nScale: {scale:.6}");
-
-    Ok(())
 }
 
 fn chunk_stats(fens: &[String]) -> Stats {
     let mut stats = Stats::default();
+    let mut nnue = NNUE::new();
 
     for fen in fens {
         let game = Game::from_fen(fen).unwrap();
-        let mut nnue = NNUE::new();
         nnue.setup(&game.board);
 
         let eval = nnue.evaluate(&game).0;
 
         stats.count += 1;
         stats.total += i128::from(eval);
-        stats.abs_total += i128::from(eval.abs());
+        stats.abs_total += i128::from(eval).abs();
 
         if eval < stats.min {
             stats.min = eval;
@@ -82,9 +74,6 @@ fn chunk_stats(fens: &[String]) -> Stats {
             stats.max = eval;
         }
     }
-
-    let old = PROGRESS.fetch_add(CHUNK_SIZE, std::sync::atomic::Ordering::Relaxed);
-    eprint!("{} done\r", old + CHUNK_SIZE);
 
     stats
 }

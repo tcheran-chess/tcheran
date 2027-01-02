@@ -539,6 +539,8 @@ impl Uci {
                     bench(None);
                 });
             }
+            #[cfg(feature = "nnue-stats")]
+            UciCommand::NnueScaling { path } => util::nnue_scaling::run(path),
             UciCommand::Noop => {}
             UciCommand::Quit => {
                 if self.threads.busy() {

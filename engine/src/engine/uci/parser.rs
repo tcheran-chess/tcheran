@@ -499,6 +499,15 @@ pub fn parse(input: &str) -> Result<UciCommand, String> {
 
         #[cfg(feature = "nnue-stats")]
         "nnue-stats" => no_args_command(UciCommand::NnueStats, args),
+        #[cfg(feature = "nnue-stats")]
+        "nnue-scaling" => {
+            let path = input.trim_start()[command.len()..].trim();
+            if path.is_empty() {
+                return Err("expected a FEN file path after nnue-scaling".to_string());
+            }
+
+            Ok(UciCommand::NnueScaling { path: path.to_string() })
+        }
 
         "quit" => no_args_command(UciCommand::Quit, args),
         _ => Err(format!("unknown command: {command}")),

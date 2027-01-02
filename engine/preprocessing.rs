@@ -2,7 +2,7 @@ use std::{fs, path::PathBuf};
 
 use crate::{
     ATTACKS_TABLE_SIZE, BISHOP_MAGICS, BISHOP_SHIFT, INPUT_BUCKETS, L1, L2, L3, Network, OUTPUT_BUCKETS, PSQT_FEATURES,
-    ROOK_MAGICS, ROOK_SHIFT, THREAT_FEATURES, permutation,
+    ROOK_MAGICS, ROOK_SHIFT, THREAT_FEATURES, permutation::L0_PERMUTATION,
 };
 
 #[repr(C, align(64))]
@@ -19,12 +19,16 @@ pub struct RawNetwork {
 }
 
 pub fn preprocess(src: &RawNetwork, dst: &mut Network) {
-    let sparsity_permutation_indices = permutation::indices(&permutation::L0_ACTIVATIONS);
+    let mut seen = [false; L1 / 2];
+    for i in L0_PERMUTATION {
+        assert!(!seen[i], "Repeated L0 index {i}");
+        seen[i] = true;
+    }
 
     unsafe {
         for (dst_bucket, src_bucket) in dst.l0_psqt_weights.iter_mut().zip(src.l0_psqt_weights.iter()) {
             for (src_row, dst_row) in src_bucket.iter().zip(dst_bucket.iter_mut()) {
-                for (dst_idx, &src_idx) in sparsity_permutation_indices.iter().enumerate() {
+                for (dst_idx, &src_idx) in L0_PERMUTATION.iter().enumerate() {
                     dst_row[dst_idx] = src_row[src_idx];
                     dst_row[dst_idx + L1 / 2] = src_row[src_idx + L1 / 2];
                 }
@@ -32,19 +36,19 @@ pub fn preprocess(src: &RawNetwork, dst: &mut Network) {
         }
 
         for (dst_row, src_row) in dst.l0_threat_weights.iter_mut().zip(src.l0_threat_weights.iter()) {
-            for (dst_idx, &src_idx) in sparsity_permutation_indices.iter().enumerate() {
+            for (dst_idx, &src_idx) in L0_PERMUTATION.iter().enumerate() {
                 dst_row[dst_idx] = src_row[src_idx];
                 dst_row[dst_idx + L1 / 2] = src_row[src_idx + L1 / 2];
             }
         }
 
-        for (dst_idx, &src_idx) in sparsity_permutation_indices.iter().enumerate() {
+        for (dst_idx, &src_idx) in L0_PERMUTATION.iter().enumerate() {
             dst.l0_biases[dst_idx] = src.l0_biases[src_idx];
             dst.l0_biases[dst_idx + L1 / 2] = src.l0_biases[src_idx + L1 / 2];
         }
 
         for bucket in 0..OUTPUT_BUCKETS {
-            for (dst_input_idx, &src_input_idx) in sparsity_permutation_indices.iter().enumerate() {
+            for (dst_input_idx, &src_input_idx) in L0_PERMUTATION.iter().enumerate() {
                 for half in 0..2 {
                     let dst_idx = dst_input_idx + half * (L1 / 2);
                     let src_idx = src_input_idx + half * (L1 / 2);

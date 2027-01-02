@@ -1,6 +1,58 @@
-use std::cell::RefCell;
+use std::{cell::RefCell, cmp::Reverse};
 
-use crate::engine::eval::nnue::{inference::permutation, network::L1};
+use crate::engine::eval::nnue::{inference::permutation::L0_PERMUTATION, network::L1};
+
+struct CoActivations {
+    counts: Vec<[u64; L1 / 2]>,
+}
+
+impl CoActivations {
+    fn new() -> Self {
+        Self {
+            counts: vec![[0; L1 / 2]; L1 / 2],
+        }
+    }
+
+    fn record(&mut self, side: &[u8; L1 / 2]) {
+        let mut active = [0; L1 / 2];
+        let mut len = 0;
+        for (i, &value) in side.iter().enumerate() {
+            if value == 0 {
+                continue;
+            }
+
+            active[len] = i;
+            len += 1;
+            let row = &mut self.counts[i];
+            for &j in &active[..len] {
+                row[j] += 1;
+            }
+        }
+    }
+
+    fn permutation(&self) -> [usize; L1 / 2] {
+        let mut order = std::array::from_fn(|i| i);
+
+        for dst in 0..order.len() {
+            let block = &order[dst / 4 * 4..dst];
+            let best = (dst..order.len())
+                .max_by_key(|&candidate| {
+                    let i = order[candidate];
+                    let score = if block.is_empty() {
+                        self.counts[i][i]
+                    } else {
+                        block.iter().map(|&j| self.counts[i.max(j)][i.min(j)]).sum()
+                    };
+                    (score, Reverse(i))
+                })
+                .unwrap();
+
+            order.swap(dst, best);
+        }
+
+        order
+    }
+}
 
 thread_local! {
     static STATS: RefCell<Option<Stats>> = const { RefCell::new(None) };
@@ -8,7 +60,7 @@ thread_local! {
 
 struct Stats {
     order: [usize; L1 / 2],
-    activations: Option<[usize; L1 / 2]>,
+    activations: Option<CoActivations>,
     source_nnz_blocks: u64,
     reordered_nnz_blocks: u64,
     total_blocks: u64,
@@ -18,7 +70,7 @@ impl Stats {
     fn collect(order: &[usize; L1 / 2], workload: &impl Fn(), collect_activations: bool) -> Self {
         STATS.set(Some(Self {
             order: *order,
-            activations: collect_activations.then_some([0; L1 / 2]),
+            activations: collect_activations.then(CoActivations::new),
             source_nnz_blocks: 0,
             reordered_nnz_blocks: 0,
             total_blocks: 0,
@@ -34,10 +86,7 @@ impl Stats {
             let reordered = self.order.map(|i| side[i]);
 
             if let Some(activations) = &mut self.activations {
-                for (count, value) in activations.iter_mut().zip(reordered) {
-                    *count += usize::from(value != 0);
-                }
-
+                activations.record(&reordered);
                 self.source_nnz_blocks += nnz_blocks(side);
             }
 
@@ -60,7 +109,7 @@ pub fn record(output: &[u8; L1]) {
 }
 
 struct Report {
-    activations: [usize; L1 / 2],
+    permutation: [usize; L1 / 2],
     original: u64,
     source: u64,
     new: u64,
@@ -74,13 +123,13 @@ fn measure(source: &[usize; L1 / 2], bench: impl Fn()) -> Report {
     }
 
     let first = Stats::collect(&original, &bench, true);
-    let activations = first.activations.unwrap();
-    let new_order = permutation::indices(&activations).map(|i| original[i]);
+    let permutation = first.activations.unwrap().permutation();
+    let new_order = permutation.map(|i| original[i]);
     let second = Stats::collect(&new_order, &bench, false);
     assert_eq!(first.total_blocks, second.total_blocks);
 
     Report {
-        activations,
+        permutation,
         original: first.reordered_nnz_blocks,
         source: first.source_nnz_blocks,
         new: second.reordered_nnz_blocks,
@@ -89,16 +138,16 @@ fn measure(source: &[usize; L1 / 2], bench: impl Fn()) -> Report {
 }
 
 pub fn report(workload: impl Fn()) {
-    let stats = measure(&permutation::indices(&permutation::L0_ACTIVATIONS), workload);
+    let stats = measure(&L0_PERMUTATION, workload);
 
     println!("No permutation: {:.2}%", nnz_percentage(stats.original, stats.total));
     println!("Current permutation: {:.2}%", nnz_percentage(stats.source, stats.total));
     println!("New permutation: {:.2}%", nnz_percentage(stats.new, stats.total));
 
-    println!("\npub const L0_ACTIVATIONS: [usize; L1 / 2] = [");
-    for row in stats.activations.chunks(12) {
-        let counts = row.iter().map(usize::to_string).collect::<Vec<_>>();
-        println!("    {},", counts.join(", "));
+    println!("\npub const L0_PERMUTATION: [usize; L1 / 2] = [");
+    for row in stats.permutation.chunks(16) {
+        let indices = row.iter().map(usize::to_string).collect::<Vec<_>>();
+        println!("    {},", indices.join(", "));
     }
     println!("];");
 }

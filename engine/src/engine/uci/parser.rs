@@ -497,6 +497,9 @@ pub fn parse(input: &str) -> Result<UciCommand, String> {
 
         "spsa" => no_args_command(UciCommand::Spsa, args),
 
+        #[cfg(feature = "nnue-stats")]
+        "nnue-stats" => no_args_command(UciCommand::NnueStats, args),
+
         "quit" => no_args_command(UciCommand::Quit, args),
         _ => Err(format!("unknown command: {command}")),
     }

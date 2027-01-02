@@ -54,6 +54,7 @@ pub enum UciCommand {
         dfrc: bool,
     },
 
+
     // Extra debug UCI commands
     PrintPosition,
     Perft {
@@ -68,6 +69,9 @@ pub enum UciCommand {
     Eval,
 
     Spsa,
+
+    #[cfg(feature = "nnue-stats")]
+    NnueStats,
 
     Noop,
     Quit,

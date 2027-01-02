@@ -4,4 +4,6 @@ pub mod chars;
 pub mod datagen;
 pub mod log;
 pub mod metrics;
+#[cfg(feature = "nnue-stats")]
+pub mod nnue_stats;
 pub mod speedtest;

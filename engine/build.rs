@@ -6,6 +6,8 @@ use std::{
 
 use crate::preprocessing::{RawNetwork, init_magics};
 
+#[path = "src/engine/eval/nnue/inference/permutation.rs"]
+mod permutation;
 mod preprocessing;
 
 // Make the network architecture definition available for preprocessing

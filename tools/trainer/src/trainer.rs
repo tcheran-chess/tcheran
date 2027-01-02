@@ -184,7 +184,7 @@ pub fn run(dir: &Path, net_name: &str) {
                 track_grad_norms: false,
             },
             ReadMapLoader::new(data.clone(), mapper, 8),
-            |_, _, _| {},
+            |_step, _error| {},
             |optimiser, step| {
                 let sb = step.superbatch();
                 if sb.is_multiple_of(CHECKPOINT_RATE) || sb == step.final_superbatch() {
